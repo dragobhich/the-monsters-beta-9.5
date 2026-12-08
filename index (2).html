@@ -1,0 +1,2701 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>The Monsters</title>
+    <style>
+        body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        canvas { background: #000; cursor: none; max-width: 100vw; max-height: 100vh; }
+    </style>
+</head>
+<body>
+    <canvas id="lienzo"></canvas>
+    <script>
+// ==================== settings.js ====================
+// settings.js
+// TODOS los numeros del juego en un solo lugar. Si quieres que una pistola
+// haga mas dano o que el dash dure mas, lo cambias AQUI y nada mas.
+// "export" hace que otros archivos puedan hacer: import { SUELO_Y } from './settings.js'
+
+const DEBUG = false;     // true = empiezas con todas las armas (para probar)
+
+// ---------- Mundo ----------
+const ANCHO = 1000;
+const ALTO = 450;
+const SUELO_Y = 430;     // la linea del suelo (run and gun: un solo suelo)
+const GRAVEDAD = 0.5;
+const FUERZA_SALTO = -12;
+
+// ---------- Jugador ----------
+const JUGADOR = {
+    ancho: 30,
+    alto: 50,
+    altoAgachado: 25,           // hitbox reducido al agacharse
+    inicioX: 500,
+    hpMax: 200,                 // chaleco antibalas
+    velocidad: 5,
+    velocidadAgachado: 2,
+    dash:       { velocidad: 20, duracion: 10, cooldown: 120 },   // en frames (60 = 1 s)
+    bulletTime: { duracion: 180, factor: 0.4, recargaAdrenalina: 0.1 },
+    segundoAire: { umbral: 30, cura: 30, invulnerable: 60 },
+};
+
+// ---------- Armas ----------
+// 'municion' dice de que reserva gasta cada arma (la pistola y la 9mm comparten balas).
+const ARMAS = {
+    pistola:  { nombre: "PISTOLA",     tecla: 3, color: "#ffffff", municion: "pistola",
+                dano: 20,     cadencia: 150, velocidad: 20, balas: 1, dispersion: 0,    tipoBala: "bala",     fogonazo: 30 },
+    "9mm":    { nombre: "PISTOLA 9MM", tecla: 3, color: "#b0bec5", municion: "pistola",
+                dano: 30,     cadencia: 150, velocidad: 20, balas: 1, dispersion: 0,    tipoBala: "bala",     fogonazo: 30 },
+    escopeta: { nombre: "ESCOPETA",    tecla: 2, color: "#d32f2f", municion: "escopeta",
+                dano: 50 / 3, cadencia: 400, velocidad: 25, balas: 3, dispersion: 0.15, tipoBala: "perdigon", fogonazo: 45 },
+    m4:       { nombre: "M4",          tecla: 1, color: "#00e5ff", municion: "m4",
+                dano: 10,     cadencia: 100, velocidad: 28, balas: 1, dispersion: 0,    tipoBala: "m4bala",   fogonazo: 50 },
+};
+
+// Reglas de cada tipo de municion
+const MUNICION = {
+    pistola:  { cargador: 10, recargable: true,  consumeCargador: true  },
+    escopeta: { cargador: 10, recargable: false },   // la escopeta solo se rellena con drops
+    m4:       { cargador: 30, recargable: true,  consumeCargador: false },
+};
+const TIEMPO_RECARGA = 1000;   // milisegundos
+
+// ---------- Partida ----------
+const OLEADA_INICIAL = 1;   // pon 11 para probar directo el Mundo 2
+const MAX_OLEADA = 50;
+
+// ==================== Bullet.js ====================
+// Bullet.js
+// Una bala. Cada disparo crea objetos Bala; la escopeta crea 3 a la vez.
+
+// Aspecto de cada tipo de bala: grosor y colores del degradado de la estela
+const ESTILOS = {
+    bala:     { grosor: 3, colores: ["#ffffff", "#ffea00", "rgba(255,100,0,0)"] },
+    perdigon: { grosor: 4, colores: ["#ffffff", "#ff4d4d", "rgba(255,0,0,0)"] },
+    m4bala:   { grosor: 2, colores: ["#ffffff", "#00e5ff", "rgba(0,229,255,0)"] },
+};
+
+class Bala {
+    constructor(x, y, angulo, arma) {
+        this.x = x;
+        this.y = y;
+        // Trigonometria basica: del angulo sacamos cuanto avanza en X y en Y por frame
+        this.vx = Math.cos(angulo) * arma.velocidad;
+        this.vy = Math.sin(angulo) * arma.velocidad;
+        this.dano = arma.dano;
+        this.tipo = arma.tipoBala;
+        this.viva = true;
+    }
+
+    // 'factor' es 1 normal, 0.4 en Bullet Time: asi la bala va en camara lenta
+    actualizar(factor) {
+        this.x += this.vx * factor;
+        this.y += this.vy * factor;
+        if (this.x < 0 || this.x > ANCHO || this.y < 0 || this.y > ALTO) this.viva = false;
+    }
+
+    dibujar(ctx) {
+        const e = ESTILOS[this.tipo];
+        const x2 = this.x - this.vx * 1.5;   // la cola de la estela va hacia atras
+        const y2 = this.y - this.vy * 1.5;
+        const g = ctx.createLinearGradient(this.x, this.y, x2, y2);
+        g.addColorStop(0, e.colores[0]);
+        g.addColorStop(0.45, e.colores[1]);
+        g.addColorStop(1, e.colores[2]);
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y);
+        ctx.lineTo(x2, y2);
+        ctx.lineWidth = e.grosor;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = g;
+        ctx.stroke();
+    }
+}
+
+// ==================== Effects.js ====================
+// Effects.js
+// Efectos visuales: particulas, sangre en el suelo, luces dinamicas, textos flotantes,
+// sacudida de pantalla y sombras suaves. No afectan al juego, solo lo hacen sentir vivo.
+// Sombra suave: un degradado radial (negro en el centro -> transparente en el borde)
+// aplastado en forma de elipse. Mucho mas realista que una elipse negra plana.
+function sombraSuave(ctx, x, y, rx, ry, alpha = 0.55) {
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, "rgba(0,0,0," + alpha + ")");
+    g.addColorStop(0.6, "rgba(0,0,0," + alpha * 0.45 + ")");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+class Efectos {
+    constructor() {
+        this.particulas = [];
+        this.textos = [];
+        this.manchas = [];         // sangre en el suelo
+        this.luces = [];           // destellos de luz (disparos, explosiones)
+        this.casquillos = [];      // casquillos de bala que rebotan
+        this.humos = [];           // humo del canon
+        this.hits = [];            // hitmarkers (X al acertar)
+        this.gotasPantalla = [];   // sangre en los bordes de la pantalla
+        this.globos = [];          // brazos que se llevan los globos rojos del nino poseido
+        this.decor = [];           // cosas tiradas que se quedan en el suelo (bastones)
+        this.sacudida = 0;
+        this.flash = 0;            // destello rojo al recibir dano
+    }
+
+    // sangre = true: las gotas, al tocar el suelo, dejan una mancha
+    particula(x, y, color, cantidad, sangre = false) {
+        for (let i = 0; i < cantidad; i++) {
+            this.particulas.push({
+                x, y, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10 - 2,
+                vida: 1, color, tamano: Math.random() * 4 + 2, sangre,
+            });
+        }
+    }
+
+    mancha(x, rx, color) {
+        this.manchas.push({ x, rx, color, vida: 1 });
+        if (this.manchas.length > 150) this.manchas.shift();
+    }
+
+    // caida = cuanto se apaga por frame (0.25 = ~4 frames; 0.06 = ~1/4 de segundo)
+    luz(x, y, radio, rgb, caida = 0.25) { this.luces.push({ x, y, radio, rgb, caida, vida: 1 }); }
+
+    casquillo(x, y, lado, escopeta) {
+        this.casquillos.push({ x, y, vx: lado * (1 + Math.random() * 2.2), vy: -(2 + Math.random() * 2.5), rot: Math.random() * 6,
+            vr: (Math.random() - 0.5) * 0.7, w: escopeta ? 8 : 5, h: escopeta ? 3.5 : 2.2, vida: 1, reposo: false, edad: 0 });
+    }
+
+    humo(x, y) {                                           // 2 o 3 bocanadas grises que suben ~1 segundo
+        const n = 2 + Math.floor(Math.random() * 2);
+        for (let i = 0; i < n; i++) this.humos.push({ x: x + (Math.random() - 0.5) * 4, y, vx: (Math.random() - 0.5) * 0.5,
+            vy: -(0.35 + Math.random() * 0.5), r: 2 + Math.random() * 2, retraso: 3 + i * 2, vida: 1 });
+    }
+
+    globoBrazo(x, y) { this.globos.push({ x, y, vx: (Math.random() - 0.5) * 0.8, vy: -1.1, rot: 0, fase: Math.random() * 6 }); }
+    bastonCae(x, y) { this.decor.push({ x, y, vx: (Math.random() - 0.5) * 2, vy: -2, rot: (Math.random() - 0.5) * 1.2, vr: (Math.random() - 0.5) * 0.3, vida: 1, reposo: false }); }
+
+    hitmarker(x, y, cabeza) { this.hits.push({ x, y, cabeza, vida: 3 }); }
+
+    sangrePantalla(fuerza) {                               // gotas en los 4 bordes que escurren y se desvanecen
+        const n = 12 + Math.round(fuerza * 12);
+        for (let i = 0; i < n; i++) {
+            const lado = Math.floor(Math.random() * 4), r = 6 + Math.random() * (10 + fuerza * 14);
+            this.gotasPantalla.push({
+                x: lado < 2 ? Math.random() * ANCHO : lado === 2 ? Math.random() * 60 : ANCHO - Math.random() * 60,
+                y: lado === 0 ? Math.random() * 50 : lado === 1 ? ALTO - Math.random() * 50 : Math.random() * ALTO,
+                r, vy: 0.15 + Math.random() * 0.5, vida: 1 + Math.random() * 0.4,
+            });
+        }
+    }
+
+    limpiar() {
+        for (const k of ["particulas", "textos", "manchas", "luces", "casquillos", "humos", "hits", "gotasPantalla", "globos", "decor"]) this[k].length = 0;
+        this.sacudida = 0; this.flash = 0;
+    }
+
+    texto(x, y, texto, color) { this.textos.push({ x, y, texto, color, vida: 1, vy: -1 }); }
+    sacudir(fuerza) { this.sacudida = Math.max(this.sacudida, fuerza); }
+
+    actualizar(factor) {
+        if (this.sacudida > 0) this.sacudida -= 0.05;
+        if (this.flash > 0) this.flash -= 0.04;
+
+        for (let i = this.particulas.length - 1; i >= 0; i--) {
+            const p = this.particulas[i];
+            p.x += p.vx * factor; p.y += p.vy * factor; p.vy += 0.2 * factor; p.vida -= 0.02 * factor;
+            if (p.sangre && p.y >= SUELO_Y - 2) {                    // la gota cae al suelo y deja mancha
+                this.mancha(p.x, 2 + Math.random() * 4, p.color); this.particulas.splice(i, 1);
+            } else if (p.vida <= 0) this.particulas.splice(i, 1);
+        }
+        for (let i = this.manchas.length - 1; i >= 0; i--) {         // las manchas se desvanecen en ~4 s
+            this.manchas[i].vida -= 0.004;
+            if (this.manchas[i].vida <= 0) this.manchas.splice(i, 1);
+        }
+        for (let i = this.casquillos.length - 1; i >= 0; i--) {
+            const c = this.casquillos[i];
+            c.edad++;
+            if (!c.reposo) {
+                c.vy += 0.35 * factor; c.x += c.vx * factor; c.y += c.vy * factor; c.rot += c.vr * factor;
+                if (c.y >= SUELO_Y - 2 && c.vy > 0) {
+                    c.y = SUELO_Y - 2;
+                    if (c.vy > 1.2) { c.vy *= -0.45; c.vx *= 0.7; c.vr *= 0.6; }      // rebota
+                    else { c.reposo = true; c.vx = c.vy = c.vr = 0; }                 // se queda quieto
+                }
+            } else c.vida -= 0.02;                                                    // y desaparece
+            if (c.vida <= 0 || c.edad > 300) this.casquillos.splice(i, 1);
+        }
+        for (let i = this.humos.length - 1; i >= 0; i--) {
+            const h = this.humos[i];
+            if (h.retraso > 0) { h.retraso--; continue; }                             // aparece justo despues del fogonazo
+            h.x += h.vx * factor; h.y += h.vy * factor; h.r += 0.06 * factor; h.vida -= 0.017 * factor;
+            if (h.vida <= 0) this.humos.splice(i, 1);
+        }
+        for (let i = this.hits.length - 1; i >= 0; i--) if (--this.hits[i].vida <= 0) this.hits.splice(i, 1);
+        for (let i = this.gotasPantalla.length - 1; i >= 0; i--) {
+            const g = this.gotasPantalla[i];
+            g.y += g.vy; g.vida -= 0.007;
+            if (g.vida <= 0) this.gotasPantalla.splice(i, 1);
+        }
+        for (let i = this.globos.length - 1; i >= 0; i--) {                       // el globo sube arrastrando el brazo y goteando sangre
+            const g = this.globos[i]; g.fase += 0.05; g.vy = Math.max(-2.2, g.vy - 0.01 * factor);
+            g.x += (g.vx + Math.sin(g.fase) * 0.6) * factor; g.y += g.vy * factor; g.rot = Math.sin(g.fase) * 0.2;
+            if (Math.random() < 0.06) this.particula(g.x, g.y + 14, "#7a0000", 1, true);
+            if (g.y < -80) this.globos.splice(i, 1);
+        }
+        for (let i = this.decor.length - 1; i >= 0; i--) {                        // el baston cae, rebota y se queda tirado un buen rato
+            const c = this.decor[i];
+            if (!c.reposo) {
+                c.vy += 0.4 * factor; c.x += c.vx * factor; c.y += c.vy * factor; c.rot += c.vr * factor;
+                if (c.y >= SUELO_Y - 3) { c.y = SUELO_Y - 3; if (Math.abs(c.vy) > 2) { c.vy *= -0.35; c.vx *= 0.5; c.vr *= 0.5; } else { c.reposo = true; c.vx = c.vy = c.vr = 0; } }
+            } else { c.vida -= 0.0006; if (c.vida <= 0) this.decor.splice(i, 1); }
+        }
+        for (let i = this.luces.length - 1; i >= 0; i--) {
+            this.luces[i].vida -= this.luces[i].caida;
+            if (this.luces[i].vida <= 0) this.luces.splice(i, 1);
+        }
+        for (let i = this.textos.length - 1; i >= 0; i--) {
+            const t = this.textos[i]; t.y += t.vy; t.vida -= 0.02;
+            if (t.vida <= 0) this.textos.splice(i, 1);
+        }
+    }
+
+    aplicarSacudida(ctx) {
+        if (this.sacudida > 0) ctx.translate(Math.random() * this.sacudida * 5, Math.random() * this.sacudida * 5);
+    }
+
+    // Manchas: se dibujan sobre el suelo, ANTES que los personajes
+    dibujarSuelo(ctx) {
+        for (const c of this.decor) {                                             // bastones tirados
+            ctx.save(); ctx.globalAlpha = Math.min(1, c.vida * 3); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+            ctx.strokeStyle = "#5a3b1d"; ctx.lineWidth = 3.5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(17, 0); ctx.stroke();
+            ctx.beginPath(); ctx.arc(17, -5, 5, Math.PI * 0.5, Math.PI * 1.9, true); ctx.stroke(); ctx.restore();
+        }
+        for (const m of this.manchas) {
+            ctx.globalAlpha = Math.min(1, m.vida * 1.5) * 0.7;
+            ctx.fillStyle = m.color;
+            ctx.beginPath(); ctx.ellipse(m.x, SUELO_Y - 1, m.rx, m.rx * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    // Luces: modo "lighter" SUMA luz a lo que ya hay dibujado (ilumina enemigos y entorno)
+    dibujarLuces(ctx) {
+        if (!this.luces.length) return;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (const l of this.luces) {
+            const g = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.radio);
+            g.addColorStop(0, "rgba(" + l.rgb + "," + 0.5 * l.vida + ")");
+            g.addColorStop(1, "rgba(" + l.rgb + ",0)");
+            ctx.fillStyle = g; ctx.fillRect(l.x - l.radio, l.y - l.radio, l.radio * 2, l.radio * 2);
+        }
+        ctx.restore();
+    }
+
+    // Sangre en los bordes de la pantalla (se llama despues del juego y antes del HUD)
+    dibujarSangrePantalla(ctx) {
+        for (const g of this.gotasPantalla) {
+            ctx.globalAlpha = Math.min(1, g.vida);
+            const gr = ctx.createRadialGradient(g.x, g.y, 1, g.x, g.y, g.r);
+            gr.addColorStop(0, "rgba(190,10,10,0.95)"); gr.addColorStop(1, "rgba(90,0,0,0.75)");
+            ctx.fillStyle = gr;
+            ctx.beginPath(); ctx.ellipse(g.x, g.y, g.r * 0.8, g.r * 1.15, 0, 0, Math.PI * 2); ctx.fill();   // gota
+            ctx.fillRect(g.x - g.r * 0.18, g.y - g.r * 2.4, g.r * 0.36, g.r * 2.4);                          // hilo que escurre
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    dibujar(ctx) {
+        for (const g of this.globos) {                                            // el brazo del nino, colgando de su globo rojo
+            ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot);
+            ctx.strokeStyle = "rgba(230,230,230,0.7)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(0, -2); ctx.stroke();
+            const gb = ctx.createRadialGradient(-3, -42, 1, 0, -36, 13); gb.addColorStop(0, "#ff7a7a"); gb.addColorStop(1, "#a50d0d");
+            ctx.fillStyle = gb; ctx.beginPath(); ctx.ellipse(0, -36, 9, 12, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#8f0b0b"; ctx.beginPath(); ctx.moveTo(-2, -24); ctx.lineTo(2, -24); ctx.lineTo(0, -21); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.ellipse(-3, -41, 2, 3.5, -0.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#d9c3b0"; ctx.fillRect(-2.5, -3, 5, 17); ctx.fillStyle = "#3b5ea8"; ctx.fillRect(-3.5, 4, 7, 5);
+            ctx.fillStyle = "#d9c3b0"; ctx.beginPath(); ctx.arc(0, -3, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#7a0000"; ctx.fillRect(-3, 12, 6, 4); ctx.fillStyle = "#eee"; ctx.fillRect(-1, 14, 2, 3);     // munon sangrante y hueso
+            ctx.restore();
+        }
+        for (const c of this.casquillos) {
+            ctx.save(); ctx.globalAlpha = Math.min(1, c.vida * 2); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+            ctx.fillStyle = "#e6b422"; ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+            ctx.fillStyle = "#fff3b0"; ctx.fillRect(-c.w / 2, -c.h / 2, c.w, 1);        // brillo
+            ctx.restore();
+        }
+        for (const h of this.humos) {
+            if (h.retraso > 0) continue;
+            ctx.globalAlpha = Math.max(0, h.vida) * 0.35; ctx.fillStyle = "#b4b4b9";
+            ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        for (const p of this.particulas) {
+            ctx.globalAlpha = Math.max(0, p.vida); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.tamano, p.tamano);
+        }
+        for (const t of this.textos) {
+            ctx.globalAlpha = Math.max(0, t.vida); ctx.fillStyle = t.color;
+            ctx.font = "bold 16px Arial"; ctx.textAlign = "center"; ctx.fillText(t.texto, t.x, t.y);
+        }
+        ctx.globalAlpha = 1;
+        for (const h of this.hits) {                                                  // hitmarker: X pequena
+            const t = h.cabeza ? 7 : 5;
+            ctx.lineCap = "butt";
+            for (const [color, ancho] of [["rgba(0,0,0,0.6)", 4], [h.cabeza ? "#ff4d4d" : "#fff", 2]]) {
+                ctx.strokeStyle = color; ctx.lineWidth = ancho; ctx.beginPath();
+                ctx.moveTo(h.x - t, h.y - t); ctx.lineTo(h.x + t, h.y + t); ctx.moveTo(h.x + t, h.y - t); ctx.lineTo(h.x - t, h.y + t); ctx.stroke();
+            }
+        }
+    }
+}
+
+// Lengua de fuego: capa naranja + nucleo amarillo (la usan las molotovs y la cinematica del parque quemado)
+function llama(ctx, x, y, w, h) {
+    ctx.fillStyle = "#ff4a0f"; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.5, y - h * 0.55, x, y - h); ctx.quadraticCurveTo(x + w * 0.5, y - h * 0.55, x + w, y); ctx.fill();
+    ctx.fillStyle = "#ffb21f"; ctx.beginPath(); ctx.moveTo(x - w * 0.55, y); ctx.quadraticCurveTo(x - w * 0.25, y - h * 0.4, x, y - h * 0.65); ctx.quadraticCurveTo(x + w * 0.25, y - h * 0.4, x + w * 0.55, y); ctx.fill();
+}
+
+// ==================== Player.js ====================
+// Player.js
+// La clase Jugador: todo lo que el personaje SABE y HACE.
+//   Datos  -> posicion, vida, municion, armas, cooldowns
+//   Acciones -> saltar, dash, disparar, recargar, cambiarArma, recibirDano...
+// main.js solo le dice "salta" o "dispara"; aqui dentro vive la logica.
+
+const DASH = JUGADOR.dash;
+const BT = JUGADOR.bulletTime;
+
+// ---------- Que arma equipa cada tecla (logica exacta del juego) ----------
+// Devuelve el nombre del arma o null si esa tecla no hace nada. mundo2 = oleada 11 o mas.
+//   Mundo 1: 1 = Escopeta (si la tienes) | 2 = Pistola/9mm
+//   Mundo 2: 1 = M4 (o Escopeta si no hay M4) | 2 = Escopeta si tienes M4, si no Pistola | 3 = Pistola
+function armaDeTecla(j, tecla, mundo2) {
+    if (tecla === 3) return j.armaSecundaria;
+    if (!mundo2) return tecla === 1 ? (j.tieneEscopeta ? "escopeta" : null) : tecla === 2 ? j.armaSecundaria : null;
+    if (tecla === 1) return j.tieneM4 ? "m4" : j.tieneEscopeta ? "escopeta" : null;
+    if (tecla === 2) return j.tieneM4 ? (j.tieneEscopeta ? "escopeta" : null) : j.armaSecundaria;
+    return null;
+}
+
+// Arma "que iria" en cada caja aunque todavia no la tengas (para dibujarla apagada)
+function armaNominal(j, tecla, mundo2) {
+    if (tecla === 1) return mundo2 ? "m4" : "escopeta";
+    if (tecla === 2) return mundo2 && j.tieneM4 ? "escopeta" : j.armaSecundaria;
+    return mundo2 ? j.armaSecundaria : null;
+}
+
+// Las 3 cajas del HUD. Usa la MISMA logica que las teclas; si un arma ya aparece en una caja anterior, la repetida queda vacia.
+function slotsArmas(j, mundo2) {
+    const vistos = new Set();
+    return [1, 2, 3].map((tecla) => {
+        const real = armaDeTecla(j, tecla, mundo2);
+        const id = real || armaNominal(j, tecla, mundo2);
+        if (!id || vistos.has(id)) return { tecla, id: null, tiene: false };
+        vistos.add(id);
+        return { tecla, id, tiene: !!real };
+    });
+}
+
+class Jugador {
+    // 'efectos' y 'balas' se los pasa main.js (asi Jugador no depende de variables globales)
+    constructor(efectos, balas) {
+        this.efectos = efectos;
+        this.balas = balas;
+        this.reiniciar();
+    }
+
+    reiniciar() {
+        this.ancho = JUGADOR.ancho;
+        this.alto = JUGADOR.alto;
+        this.x = JUGADOR.inicioX;
+        this.y = SUELO_Y - this.alto;
+        this.velY = 0;
+        this.enElSuelo = true;
+        this.agachado = false;
+
+        this.hpMax = JUGADOR.hpMax;
+        this.hp = this.hpMax;
+        this.invulnerable = 0;
+        this.segundoAireUsado = false;
+        this.granadas = 3;
+        this.molotovs = 0;
+        this.empuje = 0;                   // retroceso horizontal (bastonazo del abuelito)
+        this.congelado = 0;                // frames con el tiempo detenido (lo causa Diederzeit)
+        this.dios = this.dios ?? false;    // modo dios del menu de desarrollador (se conserva al reiniciar)
+
+        // Teclas que estan presionadas ahora mismo (main.js las actualiza)
+        this.entrada = { izquierda: false, derecha: false, abajo: false };
+        this.paso = 0;                     // para animar las piernas
+
+        this.dashTimer = 0;
+        this.dashCooldown = 0;
+        this.dirDash = 1;
+
+        this.adrenalina = 100;
+        this.tiempoBulletTime = 0;
+
+        // Armas
+        this.arma = "pistola";
+        this.armaSecundaria = "pistola";   // se vuelve "9mm" mas adelante (oleada 4)
+        this.tieneM4 = false;
+        this.tieneEscopeta = false;
+        this.municion = { pistola: 10, escopeta: 0, m4: 30 };
+        this.cargadores = 1;
+        this.recargando = false;
+        this.armaRecargando = null;
+        this.inicioRecarga = 0;
+        this.ultimoDisparo = -Infinity;   // -Infinity: el primer disparo siempre esta permitido
+        this.tiempoFogonazo = -Infinity;
+        this.animacionEscopeta = 0;
+
+        // Punteria
+        this.mira = { x: ANCHO / 2, y: ALTO / 2 };
+        this.angulo = 0;
+        this.mirandoDerecha = true;
+    }
+
+    // ---------- Datos calculados ----------
+    get centroX() { return this.x + this.ancho / 2; }
+    get centroY() { return this.agachado ? this.y + 10 : this.y + this.alto / 2 - 10; }  // altura del arma
+    get muerto() { return this.hp <= 0; }
+    empujar(vx) { this.empuje = vx; this.velY = -5; this.enElSuelo = false; }     // te lanza hacia atras y un poco hacia arriba
+    // 1 normal, 0.4 durante Bullet Time (lo usan enemigos, balas y particulas)
+    get factorTiempo() { return this.tiempoBulletTime > 0 ? BT.factor : 1; }
+
+    // ---------- Acciones (las llama main.js al pulsar teclas) ----------
+    saltar() {
+        if (this.enElSuelo && this.congelado <= 0) {
+            this.velY = FUERZA_SALTO;
+            this.enElSuelo = false;
+        }
+    }
+
+    dash() {
+        if (this.dashCooldown > 0 || this.agachado || this.congelado > 0) return;
+        const { izquierda, derecha } = this.entrada;
+        // El dash va hacia donde te mueves; si estas quieto, hacia donde miras
+        this.dirDash = derecha && !izquierda ? 1 : izquierda && !derecha ? -1 : (this.mirandoDerecha ? 1 : -1);
+        this.dashTimer = DASH.duracion;
+        this.dashCooldown = DASH.cooldown;
+        this.invulnerable = Math.max(this.invulnerable, DASH.duracion);   // esquivas golpes
+        this.efectos.particula(this.centroX, this.y + this.alto, "#fff", 10);
+    }
+
+    activarBulletTime() {
+        if (this.adrenalina >= 100 && this.congelado <= 0) {
+            this.adrenalina = 0;
+            this.tiempoBulletTime = BT.duracion;
+        }
+    }
+
+    // Cambia de arma segun la tabla de armaDeTecla(). Siempre cancela la recarga en curso.
+    cambiarArma(tecla, mundo2) {
+        if (this.congelado > 0) return;
+        const nueva = armaDeTecla(this, tecla, mundo2);
+        if (!nueva || nueva === this.arma) return;
+        this.arma = nueva;
+        this.recargando = false;           // el temporizador de recarga NO sigue en el arma equivocada
+        this.armaRecargando = null;
+    }
+
+    // Para cuando recojas armas (drops) o cambie la oleada
+    darArma(nombre) {
+        this.recargando = false; this.armaRecargando = null;
+        if (nombre === "m4") { this.tieneM4 = true; this.arma = "m4"; this.municion.m4 = 30; }
+        else if (nombre === "escopeta") { this.tieneEscopeta = true; this.arma = "escopeta"; this.municion.escopeta = MUNICION.escopeta.cargador; }
+        else if (nombre === "9mm") { this.armaSecundaria = "9mm"; if (this.arma === "pistola") this.arma = "9mm"; }
+    }
+
+    recargar() {
+        if (this.recargando || this.congelado > 0) return;
+        const tipo = ARMAS[this.arma].municion;
+        const cfg = MUNICION[tipo];
+        if (!cfg.recargable) return;
+        if (this.municion[tipo] >= cfg.cargador) return;           // ya esta lleno
+        if (cfg.consumeCargador && this.cargadores <= 0) return;   // no hay cargadores
+        this.recargando = true;
+        this.armaRecargando = this.arma;   // recordamos CUAL arma recargamos
+        this.inicioRecarga = performance.now();
+    }
+
+    #terminarRecarga() {
+        const tipo = ARMAS[this.armaRecargando].municion;
+        const cfg = MUNICION[tipo];
+        this.municion[tipo] = cfg.cargador;
+        if (cfg.consumeCargador) this.cargadores--;
+        this.recargando = false;
+    }
+
+    disparar() {
+        if (this.recargando || this.congelado > 0) return;
+        const arma = ARMAS[this.arma];
+        const tipo = arma.municion;
+
+        if (this.municion[tipo] <= 0) { this.recargar(); return; }
+
+        const ahora = performance.now();
+        if (ahora - this.ultimoDisparo < arma.cadencia) return;    // cadencia de tiro
+        this.ultimoDisparo = ahora;
+        this.tiempoFogonazo = ahora;
+        this.municion[tipo]--;
+        if (this.arma === "escopeta") this.animacionEscopeta = 1;
+
+        // Una bala por cada "balas" del arma; con dispersion se abren en abanico
+        for (let i = 0; i < arma.balas; i++) {
+            const desvio = (i - (arma.balas - 1) / 2) * arma.dispersion;
+            const a = this.angulo + desvio;
+            this.balas.push(new Bala(
+                this.centroX + Math.cos(this.angulo) * 35,
+                this.centroY + Math.sin(this.angulo) * 35,
+                a, arma
+            ));
+        }
+        const bx = this.centroX + Math.cos(this.angulo) * 35, by = this.centroY + Math.sin(this.angulo) * 35;
+        this.efectos.particula(bx, by, "#ffea00", 2);
+        this.efectos.luz(bx, by, 140 + arma.fogonazo * 2, "255,205,120", 0.28);   // el disparo ILUMINA el entorno
+        const lado = this.mirandoDerecha ? -1 : 1;                              // el casquillo sale hacia atras
+        this.efectos.casquillo(this.centroX + Math.cos(this.angulo) * 12, this.centroY + Math.sin(this.angulo) * 12, lado, this.arma === "escopeta");
+        this.efectos.humo(bx, by);                                              // humo del canon
+    }
+
+    // Devuelve true si el golpe entro
+    recibirDano(cantidad) {
+        if (this.dios || this.invulnerable > 0) return false;
+        this.hp -= cantidad;
+        this.efectos.flash = 1;
+        if (cantidad >= 25) this.efectos.sangrePantalla(Math.min(1, cantidad / 50));   // golpe fuerte: sangre en los bordes
+        this.efectos.sacudir(1);
+
+        // "Segundo aire": la primera vez que bajas de 30 de vida, te curas un poco
+        const sa = JUGADOR.segundoAire;
+        if (this.hp <= sa.umbral && !this.segundoAireUsado) {
+            this.hp += sa.cura;
+            this.segundoAireUsado = true;
+            this.invulnerable = sa.invulnerable;
+            this.efectos.texto(this.x, this.y - 20, "¡SEGUNDO AIRE!", "#00e5ff");
+            this.efectos.particula(this.centroX, this.y, "#00e5ff", 20);
+        }
+        if (this.hp <= 0) this.hp = 0;
+        return true;
+    }
+
+    // =====================================================
+    //  ACTUALIZAR (una vez por frame)
+    // =====================================================
+    actualizar() {
+        // Temporizadores
+        if (this.dashCooldown > 0) this.dashCooldown--;
+        if (this.invulnerable > 0) this.invulnerable--;
+        if (this.congelado > 0) { this.congelado--; return; }   // tiempo detenido: no puede moverse, saltar ni disparar
+        if (this.animacionEscopeta > 0) this.animacionEscopeta -= 0.05;
+
+        // Bullet Time: mientras dura no hay adrenalina; luego se recarga sola
+        if (this.tiempoBulletTime > 0) this.tiempoBulletTime--;
+        else if (this.adrenalina < 100) this.adrenalina = Math.min(100, this.adrenalina + BT.recargaAdrenalina);
+
+        // Recarga en curso
+        if (this.recargando && performance.now() - this.inicioRecarga > TIEMPO_RECARGA) {
+            this.#terminarRecarga();
+        }
+
+        // Punteria: angulo desde el jugador hasta el mouse
+        this.angulo = Math.atan2(this.mira.y - this.centroY, this.mira.x - this.centroX);
+        this.mirandoDerecha = Math.cos(this.angulo) > 0;
+
+        // Agacharse: solo en el suelo y no durante el dash.
+        // Anclamos los PIES: el cuerpo crece/encoge hacia arriba.
+        const quiereAgacharse = this.entrada.abajo && this.enElSuelo && this.dashTimer <= 0;
+        if (quiereAgacharse !== this.agachado) {
+            const pies = this.y + this.alto;
+            this.agachado = quiereAgacharse;
+            this.alto = quiereAgacharse ? JUGADOR.altoAgachado : JUGADOR.alto;
+            this.y = pies - this.alto;
+        }
+
+        // Movimiento horizontal
+        if (this.dashTimer > 0) {
+            this.x += this.dirDash * DASH.velocidad;
+            this.dashTimer--;
+            this.efectos.particula(this.centroX, this.y + this.alto - 4, "#ddd", 1);
+        } else {
+            const vel = this.agachado ? JUGADOR.velocidadAgachado : JUGADOR.velocidad;
+            if (this.entrada.izquierda) { this.x -= vel; this.paso += 0.2; }
+            if (this.entrada.derecha)   { this.x += vel; this.paso += 0.2; }
+        }
+        if (this.empuje) { this.x += this.empuje; this.empuje *= 0.86; if (Math.abs(this.empuje) < 0.4) this.empuje = 0; }
+        this.x = Math.max(0, Math.min(ANCHO - this.ancho, this.x));   // limites de pantalla
+
+        // Gravedad y suelo
+        this.velY += GRAVEDAD;
+        this.y += this.velY;
+        if (this.y + this.alto >= SUELO_Y) {
+            this.y = SUELO_Y - this.alto;
+            this.velY = 0;
+            this.enElSuelo = true;
+        }
+    }
+
+    // =====================================================
+    //  DIBUJO
+    // =====================================================
+    dibujar(ctx) {
+        // Sombra en el suelo
+        const alto = SUELO_Y - (this.y + this.alto);              // mas alto = sombra mas pequena y clara
+        sombraSuave(ctx, this.centroX, SUELO_Y - 1, Math.max(9, 24 - alto / 10), 6, Math.max(0.25, 0.6 - alto / 400));
+
+        // Transparente durante el dash; parpadea tras recibir dano
+        const parpadeo = this.invulnerable > 0 && this.dashTimer <= 0 && Math.floor(this.invulnerable / 4) % 2 === 0;
+        ctx.globalAlpha = this.dashTimer > 0 ? 0.6 : parpadeo ? 0.35 : 1;
+        this.#dibujarCuerpo(ctx);
+        this.#dibujarArma(ctx);
+        ctx.globalAlpha = 1;
+        if (this.congelado > 0) {            // congelado en el tiempo: tinte azul y un reloj sobre la cabeza
+            ctx.fillStyle = "rgba(120,200,255,0.4)"; ctx.fillRect(this.x - 2, this.y - 2, this.ancho + 4, this.alto + 4);
+            ctx.strokeStyle = "#4df3ff"; ctx.lineWidth = 2; ctx.strokeRect(this.x - 2, this.y - 2, this.ancho + 4, this.alto + 4);
+            const cx = this.centroX, cy = this.y - 20;
+            ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 6); ctx.moveTo(cx, cy); ctx.lineTo(cx + 4, cy); ctx.stroke();
+        }
+
+        // Barra de recarga sobre la cabeza
+        if (this.recargando) {
+            const progreso = Math.min(1, (performance.now() - this.inicioRecarga) / TIEMPO_RECARGA);
+            ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
+            ctx.fillText("RECARGANDO...", this.centroX, this.centroY - 40);
+            ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(this.centroX - 25, this.centroY - 30, 50, 6);
+            ctx.fillStyle = "#ffd700"; ctx.fillRect(this.centroX - 25, this.centroY - 30, 50 * progreso, 6);
+        }
+    }
+
+    #dibujarCuerpo(ctx) {
+        ctx.save();
+        ctx.translate(this.x + this.ancho / 2, this.y + this.alto / 2);
+        if (!this.mirandoDerecha) ctx.scale(-1, 1);          // voltear horizontalmente
+
+        const mov = (this.entrada.izquierda || this.entrada.derecha) ? Math.sin(this.paso) * 5 : 0;
+
+        if (this.agachado) {
+            ctx.fillStyle = "#2e3524"; ctx.fillRect(-12, 2, 8, 10); ctx.fillRect(4, 2, 8, 10);      // piernas
+            ctx.fillStyle = "#4b5320"; ctx.fillRect(-13, -10, 26, 15);                              // torso
+            ctx.fillStyle = "#1a1a1a"; ctx.fillRect(-13, 3, 26, 4);                                 // cinturon
+            ctx.fillStyle = "#f1c27d"; ctx.fillRect(-8, -18, 16, 10);                               // cabeza
+            ctx.fillStyle = "#000";    ctx.fillRect(-5, -15, 3, 4); ctx.fillRect(2, -15, 3, 4);     // ojos
+            ctx.fillStyle = "#8b1a1a"; ctx.fillRect(-10, -23, 20, 6);                               // cinta
+        } else {
+            ctx.fillStyle = "#2e3524"; ctx.fillRect(-12, 15, 8, 10 + mov); ctx.fillRect(4, 15, 8, 10 - mov);
+            ctx.fillStyle = "#4b5320"; ctx.fillRect(-13, -10, 26, 28);
+            ctx.fillStyle = "#1a1a1a"; ctx.fillRect(-13, 10, 26, 4);
+            ctx.fillStyle = "#f1c27d"; ctx.fillRect(-8, -24, 16, 16);
+            ctx.fillStyle = "#000";    ctx.fillRect(-5, -19, 3, 5); ctx.fillRect(2, -19, 3, 5);
+            ctx.fillStyle = "#8b1a1a"; ctx.fillRect(-10, -30, 20, 10);
+            ctx.fillStyle = "#111";    ctx.fillRect(-10, -22, 20, 3);
+        }
+        ctx.restore();
+    }
+
+    #dibujarArma(ctx) {
+        ctx.save();
+        ctx.translate(this.centroX, this.centroY);
+        if (this.recargando) { ctx.rotate(this.angulo + 0.5); ctx.translate(0, 10); }
+        else ctx.rotate(this.angulo);
+        if (!this.mirandoDerecha) ctx.scale(1, -1);   // evita que el arma se vea "boca abajo" al mirar a la izquierda
+
+        const piel = "#f1c27d";
+        if (this.arma === "escopeta") {
+            let retroceso = 0, bombeo = 0;
+            if (this.animacionEscopeta > 0) {
+                retroceso = Math.sin(this.animacionEscopeta * Math.PI) * 3;
+                bombeo = Math.sin(this.animacionEscopeta * Math.PI) * 8;
+            }
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(6 - retroceso, 8, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#4a3219"; ctx.fillRect(-8 - retroceso, -2, 14, 8);
+            ctx.fillStyle = "#222"; ctx.fillRect(6 - retroceso, -4, 32, 6);
+            ctx.fillStyle = "#888"; ctx.fillRect(6 - retroceso, 2, 32, 2);
+            ctx.fillStyle = "#4a3219"; ctx.fillRect(12 - retroceso + bombeo, 2, 14, 5);
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(19 - retroceso + bombeo, 10, 5, 0, Math.PI * 2); ctx.fill();
+        } else if (this.arma === "m4") {
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(6, 5, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#111"; ctx.fillRect(-12, -4, 12, 6);
+            ctx.fillStyle = "#222"; ctx.fillRect(0, -5, 25, 8);
+            ctx.fillStyle = "#000"; ctx.fillRect(25, -3, 20, 4);
+            ctx.fillStyle = "#333"; ctx.beginPath(); ctx.moveTo(10, 3); ctx.lineTo(18, 3); ctx.lineTo(20, 15); ctx.lineTo(12, 15); ctx.fill();
+            ctx.fillStyle = "#555"; ctx.fillRect(5, -8, 15, 3);
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(20, 5, 5, 0, Math.PI * 2); ctx.fill();
+        } else if (this.arma === "9mm") {
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(8, 5, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#2c2c2c"; ctx.fillRect(4, 0, 10, 14);
+            ctx.fillStyle = "#b0bec5"; ctx.fillRect(-2, -8, 24, 8);
+            ctx.strokeStyle = "#78909c"; ctx.lineWidth = 1;
+            for (let i = 2; i < 8; i += 3) { ctx.beginPath(); ctx.moveTo(i, -7); ctx.lineTo(i, -1); ctx.stroke(); }
+            ctx.fillStyle = "#333"; ctx.fillRect(18, -6, 10, 4);
+            ctx.fillStyle = "#111"; ctx.fillRect(-1, -10, 3, 2);
+            ctx.fillStyle = "#fff"; ctx.fillRect(15, -10, 2, 2);
+        } else {
+            ctx.fillStyle = piel; ctx.beginPath(); ctx.arc(8, 5, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#3e2723"; ctx.fillRect(5, 0, 8, 12);
+            ctx.fillStyle = "#424242"; ctx.fillRect(0, -6, 20, 8);
+            ctx.fillStyle = "#9e9e9e"; ctx.fillRect(10, -4, 18, 4);
+            ctx.fillStyle = "#000"; ctx.fillRect(26, -4, 2, 4);
+        }
+
+        // Fogonazo (destello al disparar, dura 50 ms)
+        if (performance.now() - this.tiempoFogonazo < 50 && !this.recargando) {
+            const fx = ARMAS[this.arma].fogonazo;
+            ctx.globalAlpha = 0.5; ctx.fillStyle = "#ffeb3b";
+            ctx.beginPath(); ctx.arc(fx, 0, 20, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1; ctx.fillStyle = "#fff";
+            ctx.beginPath(); ctx.moveTo(fx - 2, 0); ctx.lineTo(fx + 10, -10); ctx.lineTo(fx + 15, 0); ctx.lineTo(fx + 10, 10); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+// ==================== HUD.js ====================
+// HUD.js
+// Todo lo que se dibuja ENCIMA del juego: vida, municion, dash, mira...
+// Son funciones simples que reciben el jugador y leen sus datos (no modifican nada).
+
+function barra(ctx, x, y, w, h, valor, maximo, color) {
+    ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color;             ctx.fillRect(x, y, w * Math.max(0, valor / maximo), h);
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+}
+
+function dibujarHUD(ctx, j) {
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+
+    // --- Vida (chaleco) ---
+    ctx.fillStyle = "#fff"; ctx.font = "bold 16px Arial"; ctx.fillText("Vida:", 20, 30);
+    barra(ctx, 70, 15, 200, 20, j.hp, j.hpMax, "#ff3333");
+    ctx.fillStyle = "#fff"; ctx.font = "14px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(Math.ceil(j.hp) + " / " + j.hpMax, 170, 25);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+
+    // --- Dash y Bullet Time ---
+    const listo = 1 - j.dashCooldown / JUGADOR.dash.cooldown;
+    ctx.fillStyle = "#fff"; ctx.fillText("Dash [Shift]", 20, 62);
+    barra(ctx, 120, 53, 100, 10, listo, 1, listo >= 1 ? "#00e5ff" : "#555");
+    ctx.fillStyle = "#fff"; ctx.fillText("Bullet Time [F]", 20, 84);
+    barra(ctx, 120, 75, 100, 10, j.adrenalina, 100, j.adrenalina >= 100 ? "#00e5ff" : "#555");
+}
+
+// Vineta azul oscura mientras dura el Bullet Time
+function dibujarBulletTime(ctx, j) {
+    if (j.tiempoBulletTime <= 0) return;
+    const g = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 100, ANCHO / 2, ALTO / 2, 400);
+    g.addColorStop(0, "rgba(0,150,255,0.1)");
+    g.addColorStop(1, "rgba(0,0,0,0.8)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, ANCHO, ALTO);
+}
+
+function dibujarMira(ctx, j) {
+    const { x, y } = j.mira;
+    ctx.strokeStyle = j.recargando ? "#ff0000" : "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 12, y); ctx.lineTo(x - 5, y); ctx.moveTo(x + 12, y); ctx.lineTo(x + 5, y);
+    ctx.moveTo(x, y - 12); ctx.lineTo(x, y - 5); ctx.moveTo(x, y + 12); ctx.lineTo(x, y + 5);
+    ctx.stroke();
+}
+
+// Panel de armas (esquina inferior derecha), estilo Counter-Strike: 3 cajas inclinadas.
+// Que arma va en cada caja lo decide slotsArmas(), la misma logica que usan las teclas 1/2/3.
+function dibujarArmas(ctx, j, mundo2) {
+    const w = 152, h = 46, sep = 7, x0 = ANCHO - w - 28, y0 = ALTO - (h * 3 + sep * 2) - 14;
+    slotsArmas(j, mundo2).forEach((s, i) => {
+        const a = s.id ? ARMAS[s.id] : null, activo = s.tiene && s.id === j.arma;
+        ctx.save();
+        ctx.translate(x0, y0 + i * (h + sep));
+        ctx.transform(1, 0, -0.2, 1, 0, 0);                              // inclina la caja (estilo CS:GO)
+        ctx.fillStyle = s.tiene ? "rgba(12,15,24,0.75)" : "rgba(0,0,0,0.4)";   // oscura si no tienes el arma
+        ctx.fillRect(0, 0, w, h);
+        if (activo) {                                                     // borde neon del arma equipada
+            ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fillRect(0, 0, w, h);
+            ctx.shadowColor = a.color; ctx.shadowBlur = 14; ctx.strokeStyle = a.color; ctx.lineWidth = 2.5;
+            ctx.strokeRect(0, 0, w, h); ctx.shadowBlur = 0;
+        } else { ctx.strokeStyle = s.tiene ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.1)"; ctx.lineWidth = 1; ctx.strokeRect(0, 0, w, h); }
+
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = s.tiene ? (activo ? a.color : "#cfd6e0") : "#555";
+        ctx.font = "bold 13px Arial"; ctx.fillText("[" + s.tecla + "] " + (a ? a.nombre : "—"), 10, 18);
+        if (a && s.tiene) {
+            const tipo = a.municion, balas = j.municion[tipo];
+            ctx.font = "bold 16px Arial";
+            ctx.fillStyle = activo && j.recargando ? "#ffd700" : balas === 0 ? "#ff4d4d" : "#fff";
+            ctx.fillText(activo && j.recargando ? "RECARGANDO" : balas + " / " + MUNICION[tipo].cargador, 10, 39);
+            if (tipo === "pistola") { ctx.font = "12px Arial"; ctx.fillStyle = "#aaa"; ctx.textAlign = "right"; ctx.fillText("cargadores: " + j.cargadores, w - 8, 39); }
+        }
+        ctx.restore();
+    });
+}
+
+// Pantalla azulada mientras Diederzeit te tiene con el tiempo detenido
+function dibujarCongelado(ctx, j) {
+    if (j.congelado <= 0) return;
+    ctx.fillStyle = "rgba(90,170,255,0.16)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    const g = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 180, ANCHO / 2, ALTO / 2, 520);
+    g.addColorStop(0, "rgba(77,243,255,0)"); g.addColorStop(1, "rgba(77,243,255,0.35)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.fillStyle = "#4df3ff"; ctx.font = "bold 22px Arial"; ctx.fillText("TIEMPO DETENIDO", ANCHO / 2, 150);
+    barra(ctx, ANCHO / 2 - 80, 160, 160, 8, j.congelado, 120, "#4df3ff");
+}
+
+// ==================== World.js ====================
+// World.js
+// Fondos del Mundo 1 (ciudad) y Mundo 2 (la Fruteria del Terror).
+// Lo estatico se pinta UNA vez en un lienzo oculto y cada frame solo se copia (drawImage).
+// "Ruido" repetible: mismas coordenadas -> mismo numero (asi las ventanas no parpadean)
+const ruido = (x, y) => { const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return n - Math.floor(n); };
+
+function edificio(g, x, y, w, h, color) {
+    g.fillStyle = color; g.fillRect(x, y, w, h);
+    g.strokeStyle = "#0d0f14"; g.lineWidth = 2; g.strokeRect(x, y, w, h);
+    for (let i = 0; i < Math.floor(w / 30); i++) for (let j = 0; j < Math.floor(h / 40); j++) {
+        const vx = x + 15 + i * 30, vy = y + 15 + j * 40, r = ruido(vx, vy);
+        if (r < 0.1) {                                   // ventana encendida
+            g.fillStyle = "#ffcc00"; g.fillRect(vx, vy, 15, 20);
+            g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(vx, vy, 7, 20);
+        } else if (r < 0.6) {                            // ventana tapiada
+            g.fillStyle = "#1a1005"; g.fillRect(vx, vy, 15, 20);
+            g.strokeStyle = "#4a3219"; g.lineWidth = 2; g.beginPath();
+            g.moveTo(vx, vy); g.lineTo(vx + 15, vy + 20); g.moveTo(vx + 15, vy); g.lineTo(vx, vy + 20); g.stroke();
+        } else { g.fillStyle = "#05070a"; g.fillRect(vx, vy, 15, 20); }
+    }
+}
+
+function farola(g, x, y) {
+    g.fillStyle = "#1c2028"; g.fillRect(x - 3, y, 6, SUELO_Y - y); g.fillRect(x - 6, SUELO_Y - 8, 12, 8); g.fillRect(x - 16, y - 4, 32, 6);
+    const luz = g.createRadialGradient(x, y + 4, 2, x, y + 4, 120);
+    luz.addColorStop(0, "rgba(255,220,130,0.35)"); luz.addColorStop(1, "rgba(255,220,130,0)");
+    g.fillStyle = luz; g.fillRect(x - 120, y - 116, 240, 240);
+    g.fillStyle = "rgba(255,220,130,0.07)";                                  // cono de luz
+    g.beginPath(); g.moveTo(x - 12, y + 2); g.lineTo(x + 12, y + 2); g.lineTo(x + 70, SUELO_Y); g.lineTo(x - 70, SUELO_Y); g.fill();
+    g.fillStyle = "#ffe9a8"; g.fillRect(x - 10, y + 2, 20, 4);
+}
+
+// La Fruteria del Mundo 2, CENTRADA (x 400-600). Fachada gris oscura, puerta cerrada con llave
+// y una mirilla (rendija) por donde asoman los ojos. De ahi salen tambien la luz y las frutas.
+const MIRILLA = { x: 478, y: 288, w: 44, h: 14 };           // centro = (500, 295)
+
+function fruteria(g, rota = false) {
+    const fg = g.createLinearGradient(0, 150, 0, SUELO_Y); fg.addColorStop(0, "#4a4d55"); fg.addColorStop(1, "#2a2c32");
+    g.fillStyle = fg; g.fillRect(400, 150, 200, SUELO_Y - 150);                              // fachada gris
+    g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 1;                                      // ladrillos
+    for (let y = 175, k = 0; y < SUELO_Y; y += 14, k++) {
+        g.beginPath(); g.moveTo(400, y); g.lineTo(600, y); g.stroke();
+        for (let x = 400 + (k % 2) * 20; x < 600; x += 40) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 14); g.stroke(); }
+    }
+    g.strokeStyle = "#111"; g.lineWidth = 3; g.strokeRect(400, 150, 200, SUELO_Y - 150);
+    g.fillStyle = "#16171b"; g.fillRect(412, 160, 176, 36);                                   // letrero
+    g.strokeStyle = "#55585f"; g.lineWidth = 2; g.strokeRect(412, 160, 176, 36);
+    g.fillStyle = "#cfd3dc"; g.font = "bold 20px Arial"; g.textAlign = "center"; g.fillText("FRUTERÍA", 500, 185);
+    for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? "#5a5e68" : "#34363d"; g.fillRect(400 + i * 20, 200, 20, 22); }   // toldo gris
+    g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(400, 222, 200, 6);
+
+    if (!rota) {
+    g.fillStyle = "#1b1d22"; g.fillRect(450, 250, 100, SUELO_Y - 250);                        // puerta
+    g.strokeStyle = "#555a63"; g.lineWidth = 2; g.strokeRect(450, 250, 100, SUELO_Y - 250);
+    g.strokeStyle = "rgba(255,255,255,0.07)"; g.strokeRect(458, 258, 84, 72); g.strokeRect(458, 340, 84, 82);   // paneles
+    const cono = g.createLinearGradient(0, 302, 0, SUELO_Y);                                  // luz que sale de la mirilla
+    cono.addColorStop(0, "rgba(255,235,80,0.2)"); cono.addColorStop(1, "rgba(255,235,80,0)");
+    g.fillStyle = cono; g.beginPath(); g.moveTo(480, 302); g.lineTo(520, 302); g.lineTo(590, SUELO_Y); g.lineTo(410, SUELO_Y); g.fill();
+    const m = MIRILLA;                                                                        // mirilla: rendija rectangular abierta
+    g.fillStyle = "#050505"; g.fillRect(m.x, m.y, m.w, m.h);
+    g.fillStyle = "rgba(255,235,80,0.5)"; g.fillRect(m.x, m.y + m.h - 2, m.w, 2);
+    g.strokeStyle = "#7a7f89"; g.lineWidth = 3; g.strokeRect(m.x - 2, m.y - 2, m.w + 4, m.h + 4);
+    g.fillStyle = "#6a1e1e"; g.fillRect(480, 330, 40, 16);                                    // cartel CERRADO
+    g.fillStyle = "#e8e0d0"; g.font = "bold 9px Arial"; g.fillText("CERRADO", 500, 342);
+    g.fillStyle = "#3f434b"; g.fillRect(450, 372, 100, 7);                                    // cerrojo y candado
+    g.fillStyle = "#8a8f99"; g.fillRect(490, 376, 20, 16);
+    g.strokeStyle = "#8a8f99"; g.lineWidth = 3; g.beginPath(); g.arc(500, 376, 7, Math.PI, Math.PI * 2); g.stroke();
+    g.fillStyle = "#111"; g.beginPath(); g.arc(500, 383, 2.5, 0, Math.PI * 2); g.fill(); g.fillRect(499, 383, 2, 6);
+    g.fillStyle = "#5d616b"; g.fillRect(531, 300, 14, 26);                                    // cerradura con llave
+    g.fillStyle = "#000"; g.beginPath(); g.arc(538, 310, 3, 0, Math.PI * 2); g.fill(); g.fillRect(537, 310, 2, 8);
+
+    } else {                                                                                  // puerta ROTA (cinematica)
+        g.fillStyle = "#050404"; g.fillRect(450, 250, 100, SUELO_Y - 250);
+        const luz = g.createRadialGradient(500, 380, 5, 500, 380, 90); luz.addColorStop(0, "rgba(120,0,0,0.5)"); luz.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = luz; g.fillRect(450, 250, 100, SUELO_Y - 250);
+        g.fillStyle = "#4a3320";                                                              // restos de tablas
+        for (const [px, py, pw, ph, rot] of [[450, 252, 30, 9, 0.5], [520, 258, 30, 8, -0.6], [452, 330, 14, 60, 0.1], [536, 310, 14, 70, -0.15]]) {
+            g.save(); g.translate(px, py); g.rotate(rot); g.fillRect(0, 0, pw, ph); g.restore();
+        }
+        g.strokeStyle = "#555a63"; g.lineWidth = 2; g.strokeRect(450, 250, 100, SUELO_Y - 250);
+    }
+    for (const [cx, col] of [[408, "#d32f2f"], [556, "#fdd835"]]) {                           // cajas de fruta
+        g.fillStyle = "#4a3f33"; g.fillRect(cx, SUELO_Y - 22, 36, 22); g.strokeStyle = "#1e1810"; g.lineWidth = 2; g.strokeRect(cx, SUELO_Y - 22, 36, 22);
+        g.fillStyle = col; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(cx + 8 + k * 10, SUELO_Y - 24, 6, 0, Math.PI * 2); g.fill(); }
+    }
+}
+
+// ---------- Mundo 3: el parque abandonado ----------
+function arbol(g, x, h, copa) {
+    const tr = g.createLinearGradient(x - 16, 0, x + 16, 0); tr.addColorStop(0, "#1b1208"); tr.addColorStop(1, "#33220f");
+    g.fillStyle = tr; g.beginPath(); g.moveTo(x - 17, SUELO_Y); g.lineTo(x - 9, SUELO_Y - h); g.lineTo(x + 9, SUELO_Y - h); g.lineTo(x + 17, SUELO_Y); g.fill();
+    g.strokeStyle = "#241709"; g.lineWidth = 7;
+    for (const [dx, dy] of [[-copa * 0.7, 50], [copa * 0.75, 60], [-copa * 0.3, 90]]) { g.beginPath(); g.moveTo(x, SUELO_Y - h * 0.7); g.lineTo(x + dx, SUELO_Y - h * 0.7 - dy); g.stroke(); }
+    for (let k = 0; k < 11; k++) {                                       // copa: muchos circulos oscuros, algunos con luz de luna
+        const cx = x + (ruido(x, k) - 0.5) * copa * 1.7, cy = SUELO_Y - h - ruido(k, x) * copa * 0.55 + 12, r = copa * (0.42 + 0.3 * ruido(k, 3));
+        const gr = g.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 2, cx, cy, r); gr.addColorStop(0, k % 3 ? "#154a2a" : "#1b5a33"); gr.addColorStop(1, "#08180e");
+        g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    }
+}
+
+function farolaRota(g, x) {                                              // farola de parque doblada, con el farol colgando de sus cables
+    g.save(); g.translate(x, SUELO_Y); g.rotate(-0.1);
+    g.fillStyle = "#1f272d"; g.fillRect(-7, -10, 14, 10); g.fillRect(-3, -150, 6, 140); g.fillRect(-3, -152, 26, 5);
+    g.save(); g.translate(23, -150); g.rotate(1.2);
+    g.fillStyle = "#2c343b"; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.lineTo(11, 14); g.lineTo(-11, 14); g.closePath(); g.fill();
+    g.fillStyle = "#6f6f55"; g.beginPath(); g.moveTo(-9, 14); g.lineTo(-4, 20); g.lineTo(0, 15); g.lineTo(5, 21); g.lineTo(9, 14); g.fill();   // vidrio roto
+    g.restore();
+    g.strokeStyle = "#111"; g.lineWidth = 1; g.beginPath(); g.moveTo(21, -150); g.lineTo(19, -138); g.stroke();
+    g.restore();
+    g.fillStyle = "rgba(160,170,150,0.6)"; for (const dx of [14, 22, 31, 40]) g.fillRect(x + dx, SUELO_Y - 2, 3, 2);                   // vidrios en el suelo
+}
+
+function papelera(g, x, volcada) {
+    if (!volcada) {
+        g.fillStyle = "#2f3b36"; g.fillRect(x, SUELO_Y - 26, 18, 26); g.fillStyle = "#3d4b44"; g.fillRect(x - 2, SUELO_Y - 29, 22, 4);
+        g.fillStyle = "#1c2420"; for (const k of [4, 9, 14]) g.fillRect(x + k, SUELO_Y - 22, 1.5, 18);
+        return;
+    }
+    g.fillStyle = "#2f3b36"; g.fillRect(x, SUELO_Y - 18, 28, 18);                                      // tumbada de lado
+    g.fillStyle = "#0e1512"; g.beginPath(); g.ellipse(x + 2, SUELO_Y - 9, 3.5, 8, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#3d4b44"; g.fillRect(x + 26, SUELO_Y - 19, 3, 20);
+    for (const [dx, dy, w, c] of [[-14, -2, 8, "#8a8f86"], [-24, -1, 6, "#a59b84"], [-8, -5, 5, "#7a8a7c"], [-34, -2, 7, "#6d6a60"]]) { g.fillStyle = c; g.fillRect(x + dx, SUELO_Y + dy, w, 2.5); }   // basura regada
+}
+
+function columpio(g, x) {                                                // columpio con una cadena rota y un asiento tirado
+    g.strokeStyle = "#2a2f33"; g.lineWidth = 5; g.lineCap = "round";
+    g.beginPath(); g.moveTo(x, SUELO_Y); g.lineTo(x + 18, SUELO_Y - 92); g.lineTo(x + 36, SUELO_Y); g.moveTo(x + 18, SUELO_Y - 92); g.lineTo(x + 84, SUELO_Y - 92);
+    g.moveTo(x + 84, SUELO_Y - 92); g.lineTo(x + 66, SUELO_Y); g.moveTo(x + 84, SUELO_Y - 92); g.lineTo(x + 102, SUELO_Y); g.stroke(); g.lineCap = "butt";
+    g.strokeStyle = "#555b60"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(x + 36, SUELO_Y - 92); g.lineTo(x + 34, SUELO_Y - 24); g.stroke();
+    g.fillStyle = "#4a3a26"; g.save(); g.translate(x + 34, SUELO_Y - 24); g.rotate(0.5); g.fillRect(-14, 0, 28, 4); g.restore();
+    g.beginPath(); g.moveTo(x + 62, SUELO_Y - 92); g.lineTo(x + 63, SUELO_Y - 66); g.stroke();
+    g.save(); g.translate(x + 70, SUELO_Y - 4); g.rotate(-0.08); g.fillRect(-14, 0, 28, 4); g.restore();
+}
+
+function bancaRota(g, x) {
+    g.fillStyle = "#3a2918"; g.fillRect(x + 6, SUELO_Y - 24, 6, 24);
+    g.fillStyle = "#6b4a2b"; g.fillRect(x + 6, SUELO_Y - 28, 36, 5); g.fillRect(x + 6, SUELO_Y - 20, 36, 5);
+    g.save(); g.translate(x + 42, SUELO_Y - 28); g.rotate(0.38); g.fillRect(0, 0, 30, 5); g.fillRect(0, 8, 22, 5); g.restore();
+    g.save(); g.translate(x + 70, SUELO_Y - 3); g.rotate(-0.15); g.fillStyle = "#3a2918"; g.fillRect(0, 0, 24, 5); g.restore();
+    g.fillStyle = "#5a3d24";
+    g.save(); g.translate(x + 8, SUELO_Y - 30); g.rotate(-0.08); g.fillRect(0, -26, 36, 5); g.fillRect(2, -17, 30, 5); g.restore();
+    g.save(); g.translate(x + 52, SUELO_Y - 26); g.rotate(-0.8); g.fillRect(0, -6, 24, 5); g.restore();
+    g.fillStyle = "#8a6238"; for (const [dx, dy] of [[84, -2], [92, -1], [60, -1]]) g.fillRect(x + dx, SUELO_Y + dy, 5, 2);
+}
+
+function estatua(g, x) {                                                 // estatua sin cabeza: la cabeza quedo tirada en el pasto
+    g.fillStyle = "#4d5560"; g.fillRect(x - 20, SUELO_Y - 24, 40, 24); g.fillStyle = "#5a6370"; g.fillRect(x - 24, SUELO_Y - 28, 48, 5);
+    const cu = g.createLinearGradient(x - 14, 0, x + 14, 0); cu.addColorStop(0, "#7d8794"); cu.addColorStop(1, "#4b535e"); g.fillStyle = cu;
+    g.beginPath(); g.moveTo(x - 15, SUELO_Y - 28); g.lineTo(x - 13, SUELO_Y - 66); g.lineTo(x - 8, SUELO_Y - 78); g.lineTo(x + 8, SUELO_Y - 78); g.lineTo(x + 13, SUELO_Y - 66); g.lineTo(x + 15, SUELO_Y - 28); g.closePath(); g.fill();
+    g.fillRect(x + 12, SUELO_Y - 72, 12, 5);
+    g.fillStyle = "#3b4048"; g.beginPath(); g.moveTo(x - 6, SUELO_Y - 78); g.lineTo(x - 2, SUELO_Y - 83); g.lineTo(x + 3, SUELO_Y - 79); g.lineTo(x + 6, SUELO_Y - 84); g.lineTo(x + 8, SUELO_Y - 78); g.fill();   // cuello roto
+    g.fillStyle = "rgba(50,110,60,0.6)"; g.fillRect(x - 15, SUELO_Y - 30, 10, 6); g.fillRect(x + 6, SUELO_Y - 50, 5, 14);                       // musgo
+    g.save(); g.translate(x + 46, SUELO_Y - 8); g.rotate(0.5);
+    const cb = g.createRadialGradient(-3, -3, 1, 0, 0, 10); cb.addColorStop(0, "#9aa4b0"); cb.addColorStop(1, "#4b535e");
+    g.fillStyle = cb; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#6b7480"; g.beginPath(); g.moveTo(8, -1); g.lineTo(13, 2); g.lineTo(8, 4); g.fill();
+    g.strokeStyle = "#2c3238"; g.lineWidth = 1; g.beginPath(); g.moveTo(-4, -8); g.lineTo(-1, -2); g.lineTo(-5, 3); g.stroke();
+    g.restore();
+}
+
+function estanque(g) {                                                   // charco/estanque que refleja la luna (el reflejo animado lo dibuja Fondo)
+    const ag = g.createLinearGradient(0, SUELO_Y - 24, 0, SUELO_Y - 2); ag.addColorStop(0, "#0b2a33"); ag.addColorStop(1, "#14424a");
+    g.fillStyle = "#2a2d2a"; g.beginPath(); g.ellipse(440, SUELO_Y - 13, 97, 12, 0, 0, Math.PI * 2); g.fill();                  // orilla
+    g.fillStyle = ag; g.beginPath(); g.ellipse(440, SUELO_Y - 13, 92, 9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#5c5f58"; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; g.beginPath(); g.ellipse(440 + Math.cos(a) * 96, SUELO_Y - 13 + Math.sin(a) * 11, 4 + ruido(i, 2) * 3, 2.5, 0, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = "#1f4a2c"; g.lineWidth = 1.5; for (const dx of [-95, -88, 90, 97]) { g.beginPath(); g.moveTo(440 + dx, SUELO_Y - 8); g.lineTo(440 + dx + 2, SUELO_Y - 28); g.stroke(); }   // juncos
+}
+
+function camino(g) {                                                     // acera de losas agrietadas con tierra, hojas y malas hierbas
+    g.fillStyle = "#3a3226"; g.fillRect(0, SUELO_Y, ANCHO, ALTO - SUELO_Y);
+    for (let x = -10; x < ANCHO;) {
+        const w = 38 + ruido(x, 1) * 30;
+        g.fillStyle = ruido(x, 2) > 0.5 ? "#5d5a52" : "#524f48"; g.fillRect(x + 1, SUELO_Y + 2, w - 2, ALTO - SUELO_Y - 3);
+        if (ruido(x, 3) > 0.55) { g.strokeStyle = "#2b2824"; g.lineWidth = 1; g.beginPath(); g.moveTo(x + w * 0.3, SUELO_Y + 2); g.lineTo(x + w * 0.45, SUELO_Y + 9); g.lineTo(x + w * 0.35, SUELO_Y + 14); g.lineTo(x + w * 0.5, ALTO - 1); g.stroke(); }
+        x += w;
+    }
+    g.fillStyle = "#77736a"; g.fillRect(0, SUELO_Y, ANCHO, 2);                                                                      // bordillo
+    for (let i = 0; i < 46; i++) { g.fillStyle = "#4a3f2d"; g.fillRect(ruido(i, 11) * ANCHO, SUELO_Y + 4 + ruido(i, 12) * 12, 6 + ruido(i, 13) * 12, 3); }   // tierra
+    for (let i = 0; i < 40; i++) { g.fillStyle = i % 2 ? "#6b4a22" : "#7a5a2a"; g.fillRect(ruido(i, 21) * ANCHO, SUELO_Y + 3 + ruido(i, 22) * 14, 3, 2); }  // hojas secas
+    g.fillStyle = "#2c6e3d"; for (let i = 0; i < 26; i++) { const x = ruido(i, 31) * ANCHO; g.fillRect(x, SUELO_Y + 2, 1.5, 4); g.fillRect(x + 3, SUELO_Y + 1, 1.5, 5); }   // hierbas entre las losas
+}
+
+function lunaM3(g) {                                                     // la luna esta en x=440: sobre el estanque, de ahi salen los rayos
+    const glow = g.createRadialGradient(440, 66, 4, 440, 66, 120); glow.addColorStop(0, "rgba(230,240,225,0.4)"); glow.addColorStop(1, "rgba(230,240,225,0)");
+    g.fillStyle = glow; g.fillRect(300, 0, 280, 190);
+    g.fillStyle = "#e4ecdc"; g.beginPath(); g.arc(440, 66, 28, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(160,175,155,0.5)"; for (const [dx, dy, r] of [[-8, -6, 6], [9, 8, 8], [6, -12, 4]]) { g.beginPath(); g.arc(440 + dx, 66 + dy, r, 0, Math.PI * 2); g.fill(); }
+}
+
+function parque(g) {
+    g.fillStyle = gradLomas(g); g.beginPath(); g.moveTo(0, SUELO_Y);                                  // lomas de cesped al fondo
+    for (let x = 0; x <= ANCHO; x += 20) g.lineTo(x, SUELO_Y - 30 - ruido(x, 5) * 16);
+    g.lineTo(ANCHO, SUELO_Y); g.closePath(); g.fill();
+    arbol(g, 190, 230, 110); arbol(g, 905, 260, 125);                                                 // 2 arboles grandes
+    estanque(g);
+    farolaRota(g, 70); columpio(g, 238); papelera(g, 565, true); papelera(g, 605, false);
+    bancaRota(g, 640); estatua(g, 800); papelera(g, 960, true);
+    camino(g);
+}
+const gradLomas = (g) => { const c = g.createLinearGradient(0, SUELO_Y - 46, 0, SUELO_Y); c.addColorStop(0, "#102b1a"); c.addColorStop(1, "#1d4a2b"); return c; };
+
+class Fondo {
+    constructor() {
+        this.capas = { m1: this.#crear(1, false), sangre: this.#crear(1, true), m2: this.#crear(2, false), m2rota: this.#crear(2, false, true), m3cielo: this.#crear(3, false, false, "cielo"), m3lejos: this.#lejosM3(), m3: this.#crear(3, false, false, "escena") };
+    }
+
+    #crear(mundo, sangre, rota = false, parte = "todo") {
+        const c = document.createElement("canvas"); c.width = ANCHO; c.height = ALTO;
+        const g = c.getContext("2d");
+        if (mundo === 3 && parte === "escena") {                              // escena del parque (sin cielo): se dibuja por capas
+            parque(g);
+            const vin = g.createRadialGradient(ANCHO / 2, ALTO / 2, 250, ANCHO / 2, ALTO / 2, 620);
+            vin.addColorStop(0, "rgba(0,0,0,0)"); vin.addColorStop(1, "rgba(0,0,0,0.4)"); g.fillStyle = vin; g.fillRect(0, 0, ANCHO, ALTO);
+            return c;
+        }
+        const cielo = g.createLinearGradient(0, 0, 0, ALTO);
+        const [a, b] = mundo === 3 ? ["#040a06", "#12301c"] : mundo === 2 ? ["#050505", "#151015"] : sangre ? ["#1a0505", "#331a1a"] : ["#0a0e1a", "#1c2433"];
+        cielo.addColorStop(0, a); cielo.addColorStop(1, b);
+        g.fillStyle = cielo; g.fillRect(0, 0, ANCHO, ALTO);
+
+        g.fillStyle = "#fff";                                                // estrellas
+        for (let i = 0; i < 70; i++) { g.globalAlpha = 0.15 + ruido(i, 5) * 0.55; g.fillRect(ruido(i, 3) * ANCHO, ruido(i, 9) * 200, 1.5, 1.5); }
+        g.globalAlpha = 1;
+
+        if (mundo === 3) lunaM3(g);
+        else {
+            g.fillStyle = mundo === 2 ? "#0a0a0f" : "#11151f";               // siluetas lejanas
+            for (let x = -20; x < ANCHO; x += 75) { const h = 90 + ruido(x, 1) * 170; g.fillRect(x, SUELO_Y - h, 60, h); }
+            if (mundo === 1) {
+                edificio(g, 20, 250, 120, 200, "#1e2430"); edificio(g, 450, 220, 90, 230, "#181d26"); edificio(g, 700, 280, 150, 170, "#1a1f2b");
+                farola(g, 150, 200); farola(g, 850, 200);
+            } else {
+                edificio(g, 50, 100, 200, 330, "#0c0c12"); edificio(g, 700, 70, 240, 360, "#0a0a10");
+                fruteria(g, rota);
+            }
+            g.fillStyle = "#0d0f14"; g.fillRect(0, SUELO_Y, ANCHO, ALTO - SUELO_Y);   // calle
+            g.fillStyle = "#2b303b"; g.fillRect(0, SUELO_Y, ANCHO, 2);
+            for (let i = 50; i < ANCHO; i += 100) g.fillRect(i, SUELO_Y + 10, 40, 4);
+        }
+        const niebla = g.createLinearGradient(0, SUELO_Y - 90, 0, SUELO_Y);
+        niebla.addColorStop(0, "rgba(120,130,160,0)"); niebla.addColorStop(1, "rgba(120,130,160,0.10)");
+        g.fillStyle = niebla; g.fillRect(0, SUELO_Y - 90, ANCHO, 90);
+        const vineta = g.createRadialGradient(ANCHO / 2, ALTO / 2, 250, ANCHO / 2, ALTO / 2, 620);
+        vineta.addColorStop(0, "rgba(0,0,0,0)"); vineta.addColorStop(1, "rgba(0,0,0,0.45)");
+        g.fillStyle = vineta; g.fillRect(0, 0, ANCHO, ALTO);
+        return c;
+    }
+
+    // Capa de arboles lejanos y difuminados (se mueve un poco con el jugador: parallax)
+    #lejosM3() {
+        const c = document.createElement("canvas"); c.width = ANCHO + 100; c.height = ALTO; const g = c.getContext("2d");
+        for (let x = 0; x < c.width; x += 70) {
+            const h = 120 + ruido(x, 21) * 90, r = 50 + ruido(x, 22) * 30;
+            g.fillStyle = "rgba(14,44,30,0.55)"; g.fillRect(x - 4, SUELO_Y - h, 8, h);
+            for (let k = 0; k < 3; k++) {                                     // copas hechas con degradados suaves = efecto "desenfocado"
+                const cx = x + (ruido(x, k) - 0.5) * r, cy = SUELO_Y - h - ruido(k, x) * 20, rr = r * (0.7 + 0.3 * ruido(k, 9));
+                const gr = g.createRadialGradient(cx, cy, 2, cx, cy, rr); gr.addColorStop(0, "rgba(22,64,42,0.55)"); gr.addColorStop(1, "rgba(22,64,42,0)");
+                g.fillStyle = gr; g.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+            }
+        }
+        const b = g.createLinearGradient(0, SUELO_Y - 140, 0, SUELO_Y); b.addColorStop(0, "rgba(120,160,150,0)"); b.addColorStop(1, "rgba(120,160,150,0.14)");
+        g.fillStyle = b; g.fillRect(0, SUELO_Y - 140, c.width, 140);
+        return c;
+    }
+
+    // Mundo 3 por capas: cielo > arboles lejanos > parque > rayos de luna > reflejo del estanque > pasto con viento
+    #dibujarM3(ctx, jx, t) {
+        ctx.drawImage(this.capas.m3cielo, 0, 0);
+        ctx.drawImage(this.capas.m3lejos, -50 - (jx - 500) * 0.04, 0);
+        ctx.drawImage(this.capas.m3, 0, 0);
+        ctx.save(); ctx.globalCompositeOperation = "lighter";                                   // rayos de luna entre las copas
+        [[230, 36], [330, 30], [395, 26], [485, 26], [560, 32], [660, 40]].forEach(([gx, w], k) => {
+            const a = 0.075 * (0.7 + 0.3 * Math.sin(t * 0.0013 + k * 1.7)), g = ctx.createLinearGradient(440, 70, gx, SUELO_Y);
+            g.addColorStop(0, "rgba(210,235,225," + a * 2 + ")"); g.addColorStop(1, "rgba(210,235,225,0)");
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(436, 72); ctx.lineTo(444, 72); ctx.lineTo(gx + w, SUELO_Y); ctx.lineTo(gx - w, SUELO_Y); ctx.fill();
+        });
+        for (let k = 0; k < 7; k++) {                                                           // reflejo de la luna temblando en el agua
+            const w = 30 - k * 3 + Math.sin(t * 0.004 + k) * 4;
+            ctx.fillStyle = "rgba(225,240,230," + (0.34 - k * 0.03) + ")"; ctx.fillRect(440 - w / 2 + Math.sin(t * 0.003 + k * 2) * 2, SUELO_Y - 21 + k * 2.2, w, 1.3);
+        }
+        const r = (t * 0.012) % 60;                                                             // onda que se expande
+        ctx.strokeStyle = "rgba(200,225,220," + 0.25 * (1 - r / 60) + ")"; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(470, SUELO_Y - 13, r * 1.2, r * 0.12, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        const viento = Math.sin(t * 0.0006) * 2;                                                // pasto que se mece
+        for (const [color, par] of [["#2c6e3d", 0], ["#1f5230", 1]]) {
+            ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+            for (let x = par * 2.5; x < ANCHO; x += 5) { const h = 5 + ruido(x, 7) * 9, lean = Math.sin(t * 0.002 + x * 0.015) * 3 + viento * (h / 10); ctx.moveTo(x, SUELO_Y + 1); ctx.lineTo(x + lean, SUELO_Y - h); }
+            ctx.stroke();
+        }
+    }
+
+    // mx,my = mouse (parallax de la luna) | jx = x del jugador | t = tiempo en ms
+    // opts (cinematica): { rota: puerta rota, sinOjos: la cinematica dibuja los ojos ella misma }
+    dibujar(ctx, oleada, mx, my, jx, t, opts = {}) {
+        if (oleada <= 10) {
+            const sangre = oleada >= 5;
+            ctx.drawImage(sangre ? this.capas.sangre : this.capas.m1, 0, 0);
+            const ox = (mx - 500) * 0.02, oy = (my - 200) * 0.02;
+            ctx.fillStyle = sangre ? "#ff3333" : "#fdf5e6"; ctx.beginPath(); ctx.arc(800 - ox, 80 - oy, 45, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = sangre ? "#cc0000" : "#e3dac9";
+            for (const [dx, dy, r] of [[-10, -10, 8], [10, 15, 12], [20, -15, 5]]) { ctx.beginPath(); ctx.arc(800 + dx - ox, 80 + dy - oy, r, 0, Math.PI * 2); ctx.fill(); }
+        } else if (oleada <= 20) {
+            ctx.drawImage(opts.rota ? this.capas.m2rota : this.capas.m2, 0, 0);
+            if (opts.rota) return;
+            ctx.save(); ctx.globalCompositeOperation = "lighter";            // resplandor pulsante de la mirilla
+            const gl = ctx.createRadialGradient(500, 295, 2, 500, 295, 46);
+            gl.addColorStop(0, "rgba(255,235,80," + (0.22 + 0.1 * Math.sin(t * 0.01)) + ")"); gl.addColorStop(1, "rgba(255,235,80,0)");
+            ctx.fillStyle = gl; ctx.fillRect(450, 250, 100, 90); ctx.restore();
+            const look = jx < 500 ? -1 : 1;
+            if (!opts.sinOjos && (t % 3600) > 140) for (const ex of [486, 505]) {   // ojos verdes dentro de la mirilla
+                ctx.fillStyle = "rgba(20,100,40,0.35)"; ctx.fillRect(ex + look - 2, 291, 12, 9);
+                ctx.fillStyle = "#1b6b2c"; ctx.fillRect(ex + look, 293, 8, 6);
+                ctx.fillStyle = "#000"; ctx.fillRect(ex + look + 3, 294, 3, 4);
+                ctx.fillStyle = "#3fae5a"; ctx.fillRect(ex + look + 1, 293, 3, 2);
+            }
+        } else this.#dibujarM3(ctx, jx, t);
+    }
+}
+
+// Ambiente: particulas flotantes. Mundo 1 = ceniza y brasas. Mundo 2 = esporas verdes y niebla venenosa.
+// Mundo 3 = luciernagas y una niebla baja azulada a ras de suelo.
+class Ambiente {
+    constructor() {
+        this.t = 0;
+        this.motas = Array.from({ length: 70 }, () => ({
+            x: Math.random() * ANCHO, y: Math.random() * ALTO, r: 0.8 + Math.random() * 1.8,
+            v: 0.25 + Math.random() * 0.5, fase: Math.random() * 6.28, a: 0.25 + Math.random() * 0.45, brasa: Math.random() > 0.7,
+        }));
+        this.nieblas = Array.from({ length: 8 }, (_, i) => ({ x: i * 150 - 100, y: SUELO_Y - 6 + Math.random() * 10, r: 110 + Math.random() * 90, vx: 0.1 + Math.random() * 0.25, a: 0.5 + Math.random() * 0.5 }));
+        this.quemado = false;                                                              // true tras la cinematica del parque quemado
+        this.luciernagas = Array.from({ length: 28 }, () => ({ x: Math.random() * ANCHO, y: 250 + Math.random() * 170, vx: 0, vy: 0, fase: Math.random() * 6.28, verde: Math.random() > 0.5 }));
+    }
+
+    actualizar(f, oleada) {
+        this.t += f;
+        for (const m of this.motas) {
+            m.y += (this.quemado && oleada > 30 ? -0.5 : oleada > 20 ? 0.15 : oleada > 10 ? -0.4 : 1) * m.v * f;                // cae (M1) o flota hacia arriba (M2)
+            m.x += Math.sin(this.t * 0.02 + m.fase) * 0.4 * f;
+            if (m.y > SUELO_Y + 5) m.y = -5; else if (m.y < -5) m.y = SUELO_Y;
+            if (m.x < 0) m.x = ANCHO; else if (m.x > ANCHO) m.x = 0;
+        }
+        for (const n of this.nieblas) { n.x += n.vx * f; if (n.x - n.r > ANCHO) n.x = -n.r; }
+        for (const l of this.luciernagas) {                                                 // vagan suavemente cerca del suelo
+            l.vx += (Math.random() - 0.5) * 0.06 * f; l.vy += (Math.random() - 0.5) * 0.05 * f;
+            l.vx *= 0.98; l.vy *= 0.98; l.x += l.vx * f; l.y += l.vy * f;
+            if (l.x < 0) l.x = ANCHO; else if (l.x > ANCHO) l.x = 0;
+            if (l.y < 200) l.vy += 0.03; else if (l.y > SUELO_Y - 8) l.vy -= 0.03;
+        }
+    }
+
+    // capa "fondo": niebla (detras de los personajes) | capa "frente": particulas / luciernagas (delante)
+    dibujar(ctx, oleada, capa) {
+        const mundo2 = oleada > 10, m3 = oleada > 20;
+        if (capa === "fondo") {
+            if (!mundo2) return;
+            const rgb = m3 ? (this.quemado ? "120,80,60" : "170,205,195") : "70,200,90", banda = m3 ? "150,190,175" : "40,160,70";
+            const bg = ctx.createLinearGradient(0, SUELO_Y - 80, 0, SUELO_Y);
+            bg.addColorStop(0, "rgba(" + banda + ",0)"); bg.addColorStop(1, "rgba(" + banda + "," + (m3 ? 0.16 : 0.2) + ")");
+            ctx.fillStyle = bg; ctx.fillRect(0, SUELO_Y - 80, ANCHO, 80);
+            for (const n of this.nieblas) {
+                ctx.save(); ctx.translate(n.x, n.y); ctx.scale(1, 0.3);
+                const g = ctx.createRadialGradient(0, 0, 0, 0, 0, n.r), a = n.a * (0.8 + 0.2 * Math.sin(this.t * 0.02 + n.x));
+                g.addColorStop(0, "rgba(" + rgb + "," + 0.3 * a + ")"); g.addColorStop(1, "rgba(" + rgb + ",0)");
+                ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, n.r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+            return;
+        }
+        if (m3 && !this.quemado) {                                                                           // luciernagas amarillas y verdes que parpadean
+            ctx.save(); ctx.globalCompositeOperation = "lighter";
+            for (const l of this.luciernagas) {
+                const br = 0.5 + 0.5 * Math.sin(this.t * 0.05 + l.fase), c = l.verde ? "170,255,120" : "255,235,120";
+                const g = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 9);
+                g.addColorStop(0, "rgba(" + c + "," + (0.55 * br + 0.15) + ")"); g.addColorStop(1, "rgba(" + c + ",0)");
+                ctx.fillStyle = g; ctx.fillRect(l.x - 9, l.y - 9, 18, 18);
+                ctx.fillStyle = "rgba(255,255,230," + (0.6 * br + 0.2) + ")"; ctx.fillRect(l.x - 1, l.y - 1, 2, 2);
+            }
+            ctx.restore(); return;
+        }
+        for (const m of this.motas) {
+            const c = this.quemado && m3 ? "255,150,60" : mundo2 ? "130,255,140" : m.brasa ? "255,160,80" : "190,190,200";
+            ctx.fillStyle = "rgba(" + c + "," + m.a + ")"; ctx.fillRect(m.x, m.y, m.r, m.r);
+        }
+    }
+}
+
+// ==================== Enemies.js ====================
+// Enemies.js
+// Zombi (y su version corredor), Jefe Rosa (salta) y Jefe Musculoso (embiste).
+// Todos comparten la clase base Enemigo (posicion, vida, contacto, sombra).
+// Cada uno tiene actualizar(c) y dibujar(ctx).  c = { jugador, efectos, f, ahora }
+// Cuanto mas avanzas, mas fuertes: solo +0.5% de vida, velocidad y dano por oleada (oleada 50 = x1.245)
+const escalaOleada = (o) => 1 + (o - 1) * 0.005;
+
+// Degradado lineal rapido: de color a (en x0,y0) a color b (en x1,y1)
+const gv = (ctx, x0, y0, x1, y1, a, b) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+// Degradado radial para "redondear" cabezas (luz arriba-izquierda, sombra en el borde)
+const gr = (ctx, x, y, r, a, b) => { const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+
+class Enemigo {
+    constructor(tipo, x, ancho, alto, hp, vel, dano) {
+        Object.assign(this, { tipo, x, ancho, alto, hp, maxHp: hp, vel, dano });
+        this.y = SUELO_Y - alto;
+        this.ultimoGolpe = 0;
+        this.mirando = 1;
+    }
+    get cx() { return this.x + this.ancho / 2; }
+    get esJefe() { return false; }
+    mirar(j) { this.mirando = j.centroX >= this.cx ? 1 : -1; }
+    empujar(dir) { if (!this.esJefe) this.x += dir * 3; }               // retroceso al recibir un balazo
+    toca(j) { return j.x < this.x + this.ancho && j.x + j.ancho > this.x && j.y < this.y + this.alto && j.y + j.alto > this.y; }
+    contacto(j, ahora) {                                                  // golpea como maximo 1 vez por segundo
+        if (this.toca(j) && ahora - this.ultimoGolpe > 1000 && j.recibirDano(this.dano)) this.ultimoGolpe = ahora;
+    }
+    seguir(j, f) {
+        const dx = j.centroX - this.cx;
+        if (dx > 5) this.x += this.vel * f; else if (dx < -5) this.x -= this.vel * f;
+    }
+    sombra(ctx, rx, ry, x = this.cx) { sombraSuave(ctx, x, SUELO_Y - 1, rx * 1.25, ry * 1.2, 0.6); }
+}
+
+// ---------------- Zombi ----------------
+class Zombi extends Enemigo {
+    constructor(x, oleada, corredor = false) {
+        const e = escalaOleada(oleada);
+        super(corredor ? "corredor" : "zombie", x, 40, 50,
+              120 * e * (corredor ? 0.6 : 1), 1.5 * e * (corredor ? 1.8 : 1), 20 * e * (corredor ? 0.8 : 1));
+        this.corredor = corredor;
+        this.anim = Math.random() * 10;
+    }
+    actualizar(c) { this.mirar(c.jugador); this.seguir(c.jugador, c.f); this.contacto(c.jugador, c.ahora); }
+    dibujar(ctx) {
+        this.sombra(ctx, 20, 5);
+        ctx.save(); ctx.translate(this.cx, this.y + this.alto / 2); ctx.scale(this.mirando, 1);
+        const cam = Math.sin(performance.now() * (this.corredor ? 0.018 : 0.01) + this.anim) * 5;
+        const [claro, oscuro] = this.corredor ? ["#d9965a", "#6a3d14"] : ["#a4c94a", "#4a6418"];     // piel: claro -> oscuro
+        const [ropa1, ropa2] = this.corredor ? ["#7a2a2a", "#3a1212"] : ["#5a3a2e", "#25120d"];
+        ctx.fillStyle = gv(ctx, 0, 15, 0, 25, "#2d4027", "#121a10");                                  // piernas
+        ctx.fillRect(-12, 15, 8, 10 + cam); ctx.fillRect(4, 15, 8, 10 - cam);
+        ctx.fillStyle = gv(ctx, 0, -5, 0, 17, ropa1, ropa2); ctx.fillRect(-15, -5, 30, 22);          // camisa
+        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(-15, 9, 30, 8); ctx.fillRect(-15, -5, 4, 22);  // pliegues y sombra
+        ctx.fillStyle = "#1a2417"; ctx.beginPath(); ctx.moveTo(5, -5); ctx.lineTo(10, 5); ctx.lineTo(15, -5); ctx.fill();  // rasgon
+        ctx.fillStyle = gv(ctx, 0, -2, 0, 4, claro, oscuro); ctx.fillRect(-25, -2, 15, 6); ctx.fillRect(10, -2, 15, 6);  // brazos
+        ctx.fillStyle = gr(ctx, 0, -16, 16, claro, oscuro); ctx.fillRect(-12, -28, 24, 24);          // cabeza redondeada
+        ctx.fillStyle = "#6b0a0a"; ctx.fillRect(-8, -20, 4, 8);                                       // herida
+        ctx.fillStyle = "rgba(255,0,0,0.35)"; ctx.fillRect(-10, -24, 9, 9); ctx.fillRect(1, -24, 9, 9);   // brillo de los ojos
+        ctx.fillStyle = "#ff1a1a"; ctx.fillRect(-8, -22, 5, 5); ctx.fillRect(3, -22, 5, 5);
+        ctx.fillStyle = "#000"; ctx.fillRect(-8, -10, 16, 5);                                         // boca
+        ctx.fillStyle = "#e8e0c8"; for (let i = 0; i < 16; i += 4) ctx.fillRect(-7 + i, -10, 2, 2);
+        ctx.restore();
+    }
+}
+
+// ---------------- Jefe Rosa (salta y da estocadas) ----------------
+function katana(ctx, x, y, sx, rot, fase) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sx, 1); ctx.rotate(rot);
+    ctx.fillStyle = "#ff69b4"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();             // mano
+    ctx.fillStyle = "#1a1a1a"; ctx.fillRect(0, 0, 6, 25);                                                  // mango
+    ctx.fillStyle = "#fff"; for (let i = 2; i < 25; i += 4) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(6, i + 2); ctx.lineTo(0, i + 4); ctx.fill(); }
+    ctx.fillStyle = "#ffd700"; ctx.beginPath(); ctx.ellipse(3, 0, 8, 3, 0, 0, Math.PI * 2); ctx.fill();   // guarda
+    ctx.shadowColor = "#ffc2e8"; ctx.shadowBlur = 14;                                                      // resplandor del filo
+    ctx.fillStyle = gv(ctx, 0, 4, 0, 65, "#ffffff", "#9aa0b0");
+    ctx.beginPath(); ctx.moveTo(0, 4); ctx.lineTo(6, 4); ctx.lineTo(4, 65); ctx.lineTo(2, 65); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(120,130,150,0.7)"; ctx.fillRect(2.5, 6, 1, 58);                                  // lomo
+    const gy = 8 + ((performance.now() * 0.0012 + fase) % 1) * 52;                                          // destello que recorre la hoja
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.beginPath(); ctx.ellipse(3.5, gy, 3, 9, 0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.beginPath(); ctx.ellipse(3.5, gy, 1.3, 5, 0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+// Rectangulo con esquinas redondeadas (para la cabeza)
+function redondo(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+// El Jefe Rosa tiene un ciclo de estados:
+//   caminando -> (si estas cerca) preparar -> estocada -> recuperar -> caminando
+//   caminando -> salto -> (Mundo 2) preparar -> estocada -> recuperar   |  (Mundo 1) caminando
+// Todos sus tiempos se acortan con la escala (+0.5% por oleada), igual que su vida, velocidad y dano.
+class JefeRosa extends Enemigo {
+    constructor(x, oleada) {
+        const e = escalaOleada(oleada);
+        super("jefe", x, 70, 70, 200 * e, 1.2 * e, 30 * e);
+        this.e = e; this.mundo2 = oleada > 10;
+        this.estado = "caminando";
+        this.t = 0; this.tTotal = 1;               // cuenta atras (en frames) del estado actual
+        this.dir = 1; this.combo = false; this.golpeo = false;
+        this.prog = 0; this.x0 = 0; this.xObj = 0;
+        const ahora = performance.now();
+        this.proxSalto = ahora + 3000; this.proxAtaque = ahora + 1500;
+    }
+    get esJefe() { return true; }
+    get saltando() { return this.estado === "salto"; }
+
+    // Zona que alcanza la estocada. Va a la altura de la katana: AGACHARSE la esquiva.
+    zona() { return { x: this.dir > 0 ? this.cx + 10 : this.cx - 150, y: this.y + 15, w: 140, h: 27 }; }
+
+    iniciarEstocada(j, combo) {
+        this.estado = "preparar"; this.combo = combo; this.golpeo = false;
+        this.dir = this.mirando = j.centroX >= this.cx ? 1 : -1;          // se clava en la direccion donde estabas
+        this.t = this.tTotal = (combo ? 45 : 30) / this.e;                // el combo del Mundo 2 es mas lento y se ve venir
+    }
+
+    actualizar(c) {
+        const j = c.jugador, f = c.f;
+        if (this.estado === "salto") {                                     // un solo salto en arco
+            this.mirar(j);
+            this.prog += 0.02 * this.e * f;
+            if (this.prog >= 1) {                                          // aterriza donde TU estabas al saltar
+                this.y = SUELO_Y - 70;
+                c.efectos.sacudir(1.5); c.efectos.particula(this.cx, SUELO_Y - 5, "#999", 12);
+                if (Math.abs(j.x - this.xObj) < 80 && j.enElSuelo) j.recibirDano(40 * (this.dano / 30));
+                if (this.mundo2) this.iniciarEstocada(j, true);            // Mundo 2: al caer, estocada
+                else { this.estado = "caminando"; this.proxAtaque = c.ahora + 1000; }
+            } else {
+                this.y = SUELO_Y - 70 - Math.sin(this.prog * Math.PI) * 200;
+                this.x = this.x0 + (this.xObj - this.x0) * this.prog;
+            }
+            return;
+        }
+        if (this.estado === "preparar") {                                  // levanta la katana (telegrafia el golpe)
+            this.t -= f;
+            if (this.t <= 0) { this.estado = "estocada"; this.t = this.tTotal = 12; }
+            return;
+        }
+        if (this.estado === "estocada") {                                  // clava la katana hacia delante
+            this.t -= f;
+            if (!this.golpeo && 1 - this.t / this.tTotal >= 0.35) {        // el golpe cuenta cuando el brazo ya esta estirado
+                this.golpeo = true;
+                const z = this.zona();
+                c.efectos.particula(this.cx + this.dir * 140, this.y + 30, "#ffffff", 6); c.efectos.sacudir(0.6);
+                if (j.x < z.x + z.w && j.x + j.ancho > z.x && j.y < z.y + z.h && j.y + j.alto > z.y) j.recibirDano(this.dano);
+            }
+            if (this.t <= 0) { this.estado = "recuperar"; this.t = this.tTotal = (this.combo ? 50 : 35) / this.e; }
+            return;
+        }
+        if (this.estado === "recuperar") {                                 // vulnerable mientras saca la katana
+            this.t -= f;
+            if (this.t <= 0) { this.estado = "caminando"; this.proxAtaque = c.ahora + 1800; }
+            return;
+        }
+        this.mirar(j); this.seguir(j, f);                                  // --- caminando ---
+        if (c.ahora > this.proxSalto) {
+            this.estado = "salto"; this.prog = 0; this.x0 = this.x; this.xObj = j.x;
+            this.proxSalto = c.ahora + (this.mundo2 ? 6500 : 4000) / this.e;
+        } else if (Math.abs(j.centroX - this.cx) < 110 && c.ahora > this.proxAtaque) this.iniciarEstocada(j, false);
+        this.contacto(j, c.ahora);
+    }
+
+    dibujar(ctx) {
+        this.sombra(ctx, 30, 8, this.estado === "salto" ? this.xObj + 15 : this.cx);   // la sombra marca donde va a caer
+        const t = performance.now(), d = this.dir;
+        const atacando = this.estado === "preparar" || this.estado === "estocada" || this.estado === "recuperar";
+        ctx.save(); ctx.translate(this.cx, this.y + this.alto / 2);
+
+        if (this.estado === "preparar") {                                 // zona de peligro parpadeando en el suelo
+            const z = this.zona(), p = 1 - this.t / this.tTotal;
+            ctx.fillStyle = "rgba(255,30,80," + (0.10 + 0.22 * p * (0.6 + 0.4 * Math.sin(t * 0.03))) + ")";
+            ctx.fillRect(z.x - this.cx, z.y - (this.y + 35), z.w, z.h);
+        }
+
+        // --- Cuerpo con volumen ---
+        ctx.fillStyle = gv(ctx, 0, 15, 0, 40, "#e0559c", "#7a0e46"); ctx.fillRect(-22, 15, 16, 25); ctx.fillRect(6, 15, 16, 25);   // piernas
+        ctx.fillStyle = "rgba(255,255,255,0.15)"; ctx.fillRect(-20, 17, 4, 20); ctx.fillRect(8, 17, 4, 20);
+        ctx.fillStyle = "#b0145f"; ctx.fillRect(-6, -14, 12, 8);                                                                    // cuello
+        ctx.fillStyle = gr(ctx, 0, 6, 40, "#ffa6d6", "#a3114f");                                                                    // torso: hombros anchos, cintura mas fina
+        ctx.beginPath(); ctx.moveTo(-26, -10); ctx.quadraticCurveTo(-32, 6, -22, 22); ctx.lineTo(22, 22); ctx.quadraticCurveTo(32, 6, 26, -10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.beginPath(); ctx.ellipse(-9, -1, 12, 13, 0.2, 0, Math.PI * 2); ctx.fill();        // luz en el pecho
+        ctx.fillStyle = "rgba(0,0,0,0.22)"; ctx.beginPath(); ctx.ellipse(17, 8, 9, 14, 0, 0, Math.PI * 2); ctx.fill();                // sombra lateral
+        ctx.strokeStyle = "rgba(90,0,45,0.45)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 11); ctx.stroke();   // costura central
+        ctx.fillStyle = gv(ctx, 0, 12, 0, 19, "#7a0c3e", "#3d0520"); ctx.fillRect(-23, 12, 46, 7);                                    // faja
+        ctx.fillStyle = "#ffd700"; ctx.fillRect(-4, 11, 8, 9);
+        for (const sx of [-27, 27]) { ctx.fillStyle = gr(ctx, sx, -6, 11, "#ffb3dc", "#b0145f"); ctx.beginPath(); ctx.arc(sx, -6, 10, 0, Math.PI * 2); ctx.fill(); }   // hombros
+        ctx.fillStyle = gr(ctx, 0, -25, 22, "#ffb3dc", "#c2185b"); redondo(ctx, -16, -38, 32, 26, 6); ctx.fill();                   // cabeza redondeada
+        ctx.fillStyle = "rgba(255,0,0,0.35)"; ctx.fillRect(-14, -32, 12, 11); ctx.fillRect(2, -32, 12, 11);                        // brillo de ojos
+        ctx.fillStyle = "#ff0000";
+        ctx.beginPath(); ctx.moveTo(-12, -29); ctx.lineTo(-4, -25); ctx.lineTo(-12, -21); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(12, -29); ctx.lineTo(4, -25); ctx.lineTo(12, -21); ctx.fill();
+
+        // --- Brazos y katanas ---
+        // Poses: preparar = katana arriba | estocada = brazo estirado hacia delante | recuperar = baja la katana
+        const idleSx = this.mirando === 1 ? -1 : 1, sway = Math.sin(t * 0.004) * 0.08, lado = atacando ? d : 1, ARRIBA = Math.PI - 0.4, ADELANTE = Math.PI * 1.5;
+        let alzar = 0, ext = 0, rot = 0;
+        if (this.estado === "preparar") { alzar = 1 - this.t / this.tTotal; rot = alzar * ARRIBA; }
+        else if (this.estado === "estocada") { ext = Math.min(1, (1 - this.t / this.tTotal) * 3); alzar = 1; rot = ARRIBA + ext * (ADELANTE - ARRIBA); }
+        else if (this.estado === "recuperar") { const q = 1 - this.t / this.tTotal; alzar = ext = 1 - q; rot = ADELANTE + q * (Math.PI * 2 - ADELANTE); }
+        for (const s of [-lado, lado]) {                                  // primero el brazo de atras, despues el que ataca
+            const ataca = atacando && s === lado;
+            const hx = ataca ? d * (40 - 14 * alzar + ext * 36) : s * 40, hy = ataca ? 5 - 30 * alzar * (1 - ext) : 5;
+            ctx.strokeStyle = gv(ctx, s * 26, -4, hx, hy, "#ff8ccb", "#d0307f"); ctx.lineWidth = 11; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(s * 26, -4); ctx.lineTo(hx, hy); ctx.stroke(); ctx.lineCap = "butt";
+            katana(ctx, hx, hy, ataca ? d : idleSx, ataca ? rot : sway, s > 0 ? 0.5 : 0);
+        }
+        if (this.estado === "preparar" && this.combo && Math.floor(t / 120) % 2 === 0) {                                            // "!" del combo del Mundo 2
+            ctx.fillStyle = "#ffe0f0"; ctx.font = "bold 36px Arial"; ctx.textAlign = "center"; ctx.fillText("!", 0, -52);
+        }
+        ctx.restore();
+    }
+}
+
+// ---------------- Jefe Musculoso (embiste) ----------------
+class JefeMusculoso extends Enemigo {
+    constructor(x, oleada) {
+        const e = escalaOleada(oleada);
+        super("jefe_musculoso", x, 60, 70, 350 * e, 1.0 * e, 20);      // 350 de vida: ~12 balazos de pistola a la cabeza, ~18 al cuerpo
+        this.estado = "caminando"; this.timer = 0; this.dirCarga = 1; this.proxCarga = 0;
+        this.multCabeza = 1.5;                  // los disparos a la cabeza le hacen x1.5 (no x2) para que aguante como jefe
+    }
+    get esJefe() { return true; }
+    actualizar(c) {
+        const j = c.jugador;
+        this.mirar(j);
+        const dist = Math.abs(j.centroX - this.cx);
+        if (this.estado === "caminando") {
+            this.seguir(j, c.f);
+            if (dist < 350 && dist > 100 && c.ahora > this.proxCarga) { this.estado = "aviso"; this.timer = 60; }   // "!"
+        } else if (this.estado === "aviso") {                              // se queda quieto 3 s avisando
+            this.timer -= c.f;
+            if (this.timer <= 0) {
+                this.estado = "embistiendo"; this.timer = 60; this.dirCarga = j.centroX > this.cx ? 1 : -1;
+                c.efectos.texto(this.cx, this.y - 30, "¡AQUÍ VOY!", "#ff0000");
+            }
+        } else {                                                           // embestida recta a gran velocidad
+            this.x += this.dirCarga * 15 * c.f; this.timer -= c.f;
+            if (this.toca(j) && j.recibirDano(30)) {
+                j.invulnerable = 60; c.efectos.sacudir(2); c.efectos.particula(j.centroX, j.y, "#ff0000", 15);
+            }
+            if (this.timer <= 0) { this.estado = "caminando"; this.proxCarga = c.ahora + 2000; }
+        }
+        this.x = Math.max(-100, Math.min(ANCHO + 100, this.x));
+        if (this.estado !== "embistiendo") this.contacto(j, c.ahora);
+    }
+    dibujar(ctx) {
+        this.sombra(ctx, 35, 8);
+        ctx.save(); ctx.translate(this.cx, this.y + this.alto / 2);
+        if (this.estado === "embistiendo") {                               // lineas de velocidad hacia atras
+            ctx.strokeStyle = "rgba(255,0,0,0.5)"; ctx.lineWidth = 4; const b = -this.dirCarga;
+            for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(b * (30 + i * 15), -20 + i * 10); ctx.lineTo(b * (60 + i * 15), -20 + i * 10); ctx.stroke(); }
+        }
+        ctx.fillStyle = gv(ctx, 0, 20, 0, 40, "#2a3622", "#0f150c"); ctx.fillRect(-18, 20, 14, 20); ctx.fillRect(4, 20, 14, 20);   // pantalon
+        ctx.fillStyle = gv(ctx, -25, -15, 25, 25, "#6a9a5c", "#2f4d28"); ctx.fillRect(-25, -15, 50, 40);                           // torso verde
+        ctx.fillStyle = gv(ctx, 0, -10, 0, 20, "#3a2a2a", "#150e0e");                                                              // camisa rota
+        ctx.fillRect(-25, -10, 15, 30); ctx.fillRect(10, -10, 15, 30);
+        ctx.fillStyle = gv(ctx, 0, -10, 0, 5, "#74a666", "#3b5e2b"); ctx.fillRect(-8, -10, 16, 15);                                // pectorales
+        // --- Lineas de sombra que marcan los musculos ---
+        ctx.strokeStyle = "rgba(8,28,8,0.6)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(-4, -4, 5, 0.1 * Math.PI, 0.95 * Math.PI); ctx.stroke();      // bajo cada pectoral
+        ctx.beginPath(); ctx.arc(4, -4, 5, 0.05 * Math.PI, 0.9 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(0, 24); ctx.stroke();                    // linea central
+        for (const y of [9, 15, 21]) { ctx.beginPath(); ctx.moveTo(-9, y); ctx.lineTo(-2, y); ctx.moveTo(2, y); ctx.lineTo(9, y); ctx.stroke(); }   // abdominales
+        ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(-25, -15, 50, 3);                // luz sobre los hombros
+        ctx.fillStyle = gr(ctx, 0, -28, 18, "#7ea04a", "#33481c"); ctx.fillRect(-12, -40, 24, 24);   // cabeza
+        ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(-12, -26, 24, 4);                       // mandibula marcada
+        ctx.fillStyle = "rgba(255,0,0,0.35)"; ctx.fillRect(-10, -37, 10, 8); ctx.fillRect(0, -37, 10, 8);
+        ctx.fillStyle = "#ff0000"; ctx.fillRect(-8, -35, 6, 4); ctx.fillRect(2, -35, 6, 4);     // ojos
+        if (this.estado === "embistiendo") {                                                    // puno al frente
+            const bx = this.dirCarga > 0 ? 25 : -45;
+            ctx.fillStyle = gv(ctx, 0, -5, 0, 10, "#6a9a5c", "#3b5e2b"); ctx.fillRect(bx, -5, 20, 15);
+            ctx.fillStyle = "#3b5e2b"; ctx.fillRect(bx + (this.dirCarga > 0 ? 15 : -5), -8, 15, 20);
+            ctx.strokeStyle = "rgba(8,28,8,0.6)"; ctx.beginPath(); ctx.moveTo(bx + 2, 3); ctx.lineTo(bx + 18, 3); ctx.stroke();
+        } else {
+            ctx.fillStyle = gv(ctx, 0, -5, 0, 20, "#6a9a5c", "#33502c"); ctx.fillRect(-35, -5, 12, 25); ctx.fillRect(23, -5, 12, 25);
+            ctx.strokeStyle = "rgba(8,28,8,0.6)"; ctx.lineWidth = 2;                             // biceps marcado
+            ctx.beginPath(); ctx.arc(-29, 3, 5, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+            ctx.beginPath(); ctx.arc(29, 3, 5, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
+            ctx.fillStyle = "#3b5e2b"; ctx.beginPath(); ctx.arc(-29, 20, 8, 0, Math.PI * 2); ctx.arc(29, 20, 8, 0, Math.PI * 2); ctx.fill();
+        }
+        if (this.estado === "aviso" && Math.floor(performance.now() / 200) % 2 === 0) {         // signo de exclamacion
+            ctx.fillStyle = "#ff0000"; ctx.font = "bold 40px Arial"; ctx.textAlign = "center"; ctx.fillText("!", 0, -55);
+        }
+        ctx.restore();
+    }
+}
+
+// ---------------- DIEDERZEIT, El Silencio del Tiempo (jefe de la oleada 30) ----------------
+// Caballero alto (118 px, mas que el jugador) de piedra blanca con venas azules que laten.
+// Lanza anclada al antebrazo (codo -> muneca); la punta amarilla sobresale un poco de la mano.
+//   Ataque ESPECIAL: alza el brazo > retrae la lanza al pecho > embestida con estocada.
+//                    Si te alcanza, DETIENE TU TIEMPO 2 s (los monstruos se mueven lentos) y remata con una estocada normal.
+//   Ataque NORMAL:   estocada directa, sin alzar el brazo.  Ambos van a la altura del pecho: AGACHARSE los esquiva.
+const mezclar = (a, b, p) => [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p];
+const mezPose = (a, b, p) => ({ E: mezclar(a.E, b.E, p), W: mezclar(a.W, b.W, p) });     // E = codo, W = muneca
+const POSE = {
+    idle:   { E: [24, 6],   W: [42, 20] },
+    alto:   { E: [28, -6],  W: [32, -32] },     // brazo y lanza en alto
+    pecho:  { E: [-4, 14],  W: [14, 14] },      // lanza retrocedida hasta el pecho
+    clavar: { E: [30, 14],  W: [66, 14] },      // brazo estirado, estocada
+};
+const VENAS = [[[-14, -20], [-8, -8], [-13, 4], [-6, 16]], [[14, -20], [8, -6], [13, 8]], [[0, -22], [3, -10], [-2, 2], [2, 18]],
+               [[-27, -26], [-24, -14]], [[27, -26], [25, -14]], [[-10, -52], [-6, -58]], [[10, -52], [7, -58]], [[-10, 26], [-12, 44]], [[10, 26], [12, 44]]];
+
+// Ayudas para dibujar a Diederzeit con formas irregulares de mineral (nada de rectangulos perfectos)
+const poli = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+const POSE_L = {                                // el OTRO brazo (el que no lleva la lanza): hace de contrapeso
+    idle:   { E: [-36, 2],   W: [-33, 22] },
+    alto:   { E: [-38, -14], W: [-33, -2] },    // se levanta cuando alza la lanza
+    pecho:  { E: [-26, 8],   W: [-12, 6] },     // recogido hacia el pecho
+    clavar: { E: [-42, -2],  W: [-56, 6] },     // se echa hacia atras al estocar
+};
+function brazo(ctx, S, E, W, ancho) {           // brazo de mineral: hombro -> codo -> muneca, con un cristal en el codo
+    ctx.lineCap = "round";
+    ctx.strokeStyle = gv(ctx, S[0], S[1], E[0], E[1], "#eef1f5", "#9aa5b6"); ctx.lineWidth = ancho;
+    ctx.beginPath(); ctx.moveTo(S[0], S[1]); ctx.lineTo(E[0], E[1]); ctx.stroke();
+    ctx.strokeStyle = gv(ctx, E[0], E[1], W[0], W[1], "#d7dce4", "#7d889b"); ctx.lineWidth = ancho - 1;
+    ctx.beginPath(); ctx.moveTo(E[0], E[1]); ctx.lineTo(W[0], W[1]); ctx.stroke();
+    ctx.lineCap = "butt";
+    ctx.fillStyle = "#f4f7fb"; poli(ctx, [[E[0] - 5, E[1] + 2], [E[0] - 1, E[1] - 8], [E[0] + 5, E[1] + 2]]); ctx.fill();
+}
+function punio(ctx, W) {                         // punio de piedra tosca
+    ctx.fillStyle = gr(ctx, W[0], W[1], 8, "#f3f5f8", "#8892a4");
+    poli(ctx, [[W[0] - 7, W[1] - 3], [W[0] - 3, W[1] - 7], [W[0] + 5, W[1] - 6], [W[0] + 8, W[1]], [W[0] + 4, W[1] + 7], [W[0] - 5, W[1] + 6]]); ctx.fill();
+}
+
+class Diederzeit extends Enemigo {
+    constructor(x, oleada) {
+        const e = escalaOleada(oleada);
+        super("diederzeit", x, 54, 118, 450 * e, 1.0 * e, 35 * e);
+        this.e = e; this.estado = "caminando"; this.t = 0; this.tTotal = 1; this.dir = 1; this.golpeo = false; this.seguimiento = false;
+        const ahora = performance.now();
+        this.proxEspecial = ahora + 4000; this.proxAtaque = ahora + 1500;
+    }
+    get esJefe() { return true; }
+    zona(alcance) { return { x: this.dir > 0 ? this.cx : this.cx - alcance, y: this.y + 58, w: alcance, h: 32 }; }   // a la altura del pecho
+    fase(nombre, frames) { this.estado = nombre; this.t = this.tTotal = frames / this.e; }
+    acierta(j, z) { return j.x < z.x + z.w && j.x + j.ancho > z.x && j.y < z.y + z.h && j.y + j.alto > z.y; }
+
+    actualizar(c) {
+        const j = c.jugador, f = c.f, E = this.estado;
+        if (E === "alzar")   { this.t -= f; if (this.t <= 0) this.fase("retraer", 22); return; }
+        if (E === "retraer") { this.t -= f; if (this.t <= 0) { this.fase("embestida", 18); this.golpeo = false; } return; }
+        if (E === "embestida") {                                           // se lanza hacia delante clavando la lanza
+            this.t -= f; this.x += this.dir * 13 * f;
+            if (!this.golpeo && this.acierta(j, this.zona(120))) {
+                this.golpeo = true;
+                if (j.congelado <= 0 && !j.dios) {                                    // ¡tiempo detenido! 2 segundos
+                    j.congelado = 120; j.dashTimer = 0; j.recargando = false; this.seguimiento = true;
+                    c.efectos.texto(j.centroX, j.y - 36, "¡TIEMPO DETENIDO!", "#4df3ff");
+                    c.efectos.particula(j.centroX, j.centroY, "#4df3ff", 24); c.efectos.sacudir(2);
+                }
+            }
+            if (this.t <= 0) {
+                this.proxEspecial = c.ahora + 9000 / this.e;
+                if (this.seguimiento) { this.seguimiento = false; this.fase("prepN", 24); } else this.fase("recuperar", 50);   // si te congelo, remata
+            }
+            return;
+        }
+        if (E === "prepN") { this.t -= f; if (this.t <= 0) { this.fase("golpeN", 10); this.golpeo = false; } return; }
+        if (E === "golpeN") {                                              // estocada normal (sin alzar el brazo)
+            this.t -= f;
+            if (!this.golpeo && 1 - this.t / this.tTotal >= 0.4) {
+                this.golpeo = true;
+                c.efectos.particula(this.cx + this.dir * 85, this.y + 74, "#ffe14d", 6); c.efectos.sacudir(0.8);
+                if (this.acierta(j, this.zona(120))) j.recibirDano(this.dano);
+            }
+            if (this.t <= 0) this.fase("recuperar", 30);
+            return;
+        }
+        if (E === "recuperar") { this.t -= f; if (this.t <= 0) { this.estado = "caminando"; this.proxAtaque = c.ahora + 1600; } return; }
+        this.mirar(j); this.seguir(j, f);                                  // --- caminando ---
+        const dist = Math.abs(j.centroX - this.cx);
+        if (c.ahora > this.proxEspecial && dist < 380 && dist > 90) { this.dir = this.mirando; this.fase("alzar", 55); }
+        else if (dist < 100 && c.ahora > this.proxAtaque) { this.dir = this.mirando; this.fase("prepN", 14); }
+        this.contacto(j, c.ahora);
+    }
+
+    dibujar(ctx) {
+        this.sombra(ctx, 34, 8);
+        const t = performance.now(), E = this.estado, p = this.tTotal > 0 ? Math.min(1, Math.max(0, 1 - this.t / this.tTotal)) : 1;
+        const por = (P) => E === "alzar" ? mezPose(P.idle, P.alto, p) : E === "retraer" ? mezPose(P.alto, P.pecho, p)      // misma coreografia para los dos brazos
+            : E === "embestida" ? mezPose(P.pecho, P.clavar, Math.min(1, p * 4)) : E === "prepN" ? mezPose(P.idle, P.pecho, p)
+            : E === "golpeN" ? mezPose(P.pecho, P.clavar, Math.min(1, p * 2.5)) : E === "recuperar" ? mezPose(P.clavar, P.idle, p) : P.idle;
+        const pose = por(POSE), poseL = por(POSE_L);
+        const d = E === "caminando" ? this.mirando : this.dir, pulso = 0.5 + 0.5 * Math.sin(t * (E === "alzar" || E === "retraer" ? 0.015 : 0.004));
+        const resp = Math.sin(t * 0.003) * 1.2, cam = E === "caminando" ? Math.sin(t * 0.006) * 3 : 0, sw = Math.sin(t * 0.003) * 4;   // respiracion, paso, vaiven de la tela
+        ctx.save(); ctx.translate(this.cx, this.y + 59);
+
+        if (E === "alzar" || E === "retraer" || E === "prepN") {           // telegrafia: zona de peligro + reloj
+            const z = this.zona(E === "prepN" ? 120 : 354), a = 0.08 + 0.2 * p * (0.6 + 0.4 * Math.sin(t * 0.03));
+            ctx.fillStyle = E === "prepN" ? "rgba(255,255,255," + a + ")" : "rgba(77,243,255," + a + ")";
+            ctx.fillRect(z.x - this.cx, z.y - (this.y + 59), z.w, z.h);
+        }
+        if (E === "alzar" || E === "retraer") {
+            ctx.strokeStyle = "rgba(77,243,255," + (0.3 + 0.5 * p) + ")"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 66, 0, Math.PI * 2); ctx.stroke();
+            for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + t * 0.002; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 60, Math.sin(a) * 60); ctx.lineTo(Math.cos(a) * 72, Math.sin(a) * 72); ctx.stroke(); }
+        }
+        ctx.scale(d, 1);
+
+        // Capa hecha jirones que cuelga a su espalda
+        ctx.fillStyle = gv(ctx, 0, -26, 0, 54, "#34456a", "#151c2e");
+        poli(ctx, [[-18, -26], [-32 + sw, 8], [-36 + sw * 1.4, 54], [-30 + sw, 46], [-24 + sw, 56], [-18 + sw * 0.8, 47], [-12, 52], [-10, 20]]); ctx.fill();
+
+        // Piernas: placas irregulares, botas de mineral tosco y un cristal en cada rodilla
+        for (const [lx, off] of [[-1, cam], [1, -cam]]) {
+            const x = lx * 10;
+            ctx.fillStyle = gv(ctx, x, 22, x, 59, "#e6eaef", "#8e98a9");
+            poli(ctx, [[x - 9, 22], [x + 8, 22], [x + 9, 40], [x + 6, 56 + off], [x - 8, 58 + off], [x - 10, 40]]); ctx.fill();
+            ctx.fillStyle = "#6b7587"; poli(ctx, [[x - 11, 52 + off], [x + 9, 50 + off], [x + 11, 59], [x - 12, 59]]); ctx.fill();
+            ctx.fillStyle = "#f4f7fb"; poli(ctx, [[x - 3, 36], [x + 3, 34], [x + 5, 42], [x - 1, 46]]); ctx.fill();
+        }
+
+        ctx.save(); ctx.translate(0, resp);                                // el torso "respira"
+        // EL OTRO BRAZO (contrapeso): hombro, codo, antebrazo y punio, con sus venas
+        const SL = [-24, -18], WL = [poseL.W[0], poseL.W[1] + (E === "caminando" ? Math.sin(t * 0.004) * 2 : 0)];
+        brazo(ctx, SL, poseL.E, WL, 12); punio(ctx, WL);
+
+        // Torso: peto de mineral con facetas, grietas y astillas
+        ctx.fillStyle = gr(ctx, 0, 0, 40, "#f4f6f9", "#98a3b5");
+        poli(ctx, [[-22, -24], [-8, -28], [8, -28], [22, -24], [24, -6], [18, 12], [14, 24], [-14, 24], [-19, 10], [-24, -6]]); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.2)"; poli(ctx, [[-22, -24], [-6, -27], [-10, -8]]); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.12)"; poli(ctx, [[8, -27], [22, -24], [16, -6]]); ctx.fill();
+        ctx.fillStyle = "rgba(40,50,70,0.22)"; poli(ctx, [[-19, 10], [-6, 6], [-10, 24], [-14, 24]]); ctx.fill();
+        ctx.fillStyle = "rgba(40,50,70,0.2)"; poli(ctx, [[10, 2], [20, -2], [14, 24], [8, 24]]); ctx.fill();
+        ctx.strokeStyle = "rgba(60,70,90,0.5)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(-12, 0); ctx.lineTo(-15, 8); ctx.moveTo(16, -16); ctx.lineTo(10, -10); ctx.lineTo(13, -4); ctx.stroke();
+        ctx.fillStyle = "#6b7587"; poli(ctx, [[-15, 18], [15, 18], [14, 24], [-14, 25]]); ctx.fill();                                  // cinto
+        ctx.fillStyle = gv(ctx, 0, 22, 0, 52, "#3a4c72", "#1b2438");                                                                    // faldon de tela rasgado
+        poli(ctx, [[-12, 22], [12, 22], [10, 38 + sw * 0.3], [6, 48], [2, 40], [-2, 52], [-6, 42], [-11, 46]]); ctx.fill();
+
+        // Hombreras de cristal: una mas grande que la otra (asimetria)
+        ctx.fillStyle = gr(ctx, -28, -24, 16, "#ffffff", "#8e98a9");
+        poli(ctx, [[-38, -14], [-34, -30], [-26, -38], [-20, -28], [-18, -16]]); ctx.fill(); poli(ctx, [[-30, -30], [-28, -48], [-24, -32]]); ctx.fill();
+        ctx.fillStyle = gr(ctx, 27, -24, 14, "#ffffff", "#8e98a9");
+        poli(ctx, [[18, -16], [20, -28], [28, -34], [36, -26], [36, -14]]); ctx.fill(); poli(ctx, [[26, -30], [30, -44], [31, -28]]); ctx.fill();
+
+        // Casco cerrado de piedra tallada con cresta de cristal y rendija azul
+        ctx.fillStyle = "#8a94a6"; poli(ctx, [[-9, -26], [9, -26], [11, -22], [-11, -22]]); ctx.fill();                                // gorjal
+        ctx.fillStyle = gr(ctx, 0, -42, 24, "#ffffff", "#9aa5b8");
+        poli(ctx, [[-13, -56], [-6, -62], [6, -62], [13, -56], [15, -40], [11, -24], [-11, -24], [-15, -40]]); ctx.fill();
+        ctx.fillStyle = "#e9edf2"; poli(ctx, [[-3, -62], [0, -78], [4, -62]]); ctx.fill(); poli(ctx, [[-10, -60], [-9, -71], [-5, -61]]); ctx.fill();
+        ctx.shadowColor = "#4df3ff"; ctx.shadowBlur = 14; ctx.fillStyle = "#7cf8ff"; poli(ctx, [[-11, -44], [11, -45], [11, -40], [-11, -41]]); ctx.fill(); ctx.shadowBlur = 0;
+
+        // Venas azules que laten (torso, hombros, casco, piernas y brazos)
+        ctx.save(); ctx.shadowColor = "#38b6ff"; ctx.shadowBlur = 6 + 8 * pulso; ctx.strokeStyle = "rgba(70,190,255," + (0.55 + 0.45 * pulso) + ")"; ctx.lineWidth = 2.2;
+        for (const v of VENAS) { ctx.beginPath(); v.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
+        ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(poseL.E[0], poseL.E[1]); ctx.lineTo(WL[0], WL[1]); ctx.stroke();
+        ctx.restore();
+
+        // BRAZO DE LA LANZA: lanza anclada al antebrazo (codo -> muneca), TODA amarilla; la punta sobresale de la mano
+        const S = [20, -18], { E: cod, W: mun } = pose, ux = mun[0] - cod[0], uy = mun[1] - cod[1], len = Math.hypot(ux, uy) || 1, nx = ux / len, ny = uy / len;
+        brazo(ctx, S, cod, mun, 12);
+        ctx.strokeStyle = "rgba(70,190,255,0.8)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cod[0], cod[1] - 3); ctx.lineTo(mun[0], mun[1] - 3); ctx.stroke();
+        ctx.lineCap = "round"; ctx.shadowColor = "#ffd400"; ctx.shadowBlur = 10; ctx.strokeStyle = "#f2c230"; ctx.lineWidth = 5;                // asta amarilla
+        ctx.beginPath(); ctx.moveTo(cod[0], cod[1]); ctx.lineTo(mun[0], mun[1]); ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#fff3a8"; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(cod[0] - ny * 1.5, cod[1] + nx * 1.5); ctx.lineTo(mun[0] - ny * 1.5, mun[1] + nx * 1.5); ctx.stroke();
+        ctx.strokeStyle = "#5a3b1d"; ctx.lineWidth = 3; ctx.lineCap = "butt";                                                                  // correas de cuero
+        for (const k of [0.15, 0.8]) { const bx = cod[0] + ux * k, by = cod[1] + uy * k; ctx.beginPath(); ctx.moveTo(bx - ny * 7, by + nx * 7); ctx.lineTo(bx + ny * 7, by - nx * 7); ctx.stroke(); }
+        punio(ctx, mun);
+        ctx.shadowColor = "#ffd400"; ctx.shadowBlur = 16; ctx.fillStyle = "#ffe94d";                                                           // punta brillante (~10 px fuera de la mano)
+        poli(ctx, [[mun[0] - ny * 4, mun[1] + nx * 4], [mun[0] + nx * 8 - ny * 2, mun[1] + ny * 8 + nx * 2], [mun[0] + nx * 13, mun[1] + ny * 13], [mun[0] + nx * 8 + ny * 2, mun[1] + ny * 8 - nx * 2], [mun[0] + ny * 4, mun[1] - nx * 4]]); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();                                                     // fin de la "respiracion"
+        ctx.restore();
+    }
+}
+
+// ---------------- NINO POSEIDO (Mundo 3) ----------------
+// Hitbox baja (26x34), MUY rapido, salta, poco dano pero golpea rapido. Al morir, el globo rojo se lleva su brazo.
+class NinoPoseido extends Enemigo {
+    constructor(x, oleada) {
+        const e = escalaOleada(oleada);
+        super("nino", x, 26, 34, 55 * e, 3.4 * e, 8 * e);
+        this.vy = 0; this.anim = Math.random() * 10; this.proxSalto = performance.now() + 500 + Math.random() * 1000;
+    }
+    alMorir(ef) { ef.globoBrazo(this.cx + this.mirando * 8, this.y + 10); }
+    contacto(j, ahora) { if (this.toca(j) && ahora - this.ultimoGolpe > 450 && j.recibirDano(this.dano)) this.ultimoGolpe = ahora; }   // ataca rapido (cada 0.45 s)
+    actualizar(c) {
+        const j = c.jugador, f = c.f, suelo = SUELO_Y - this.alto, enAire = this.y < suelo - 0.5;
+        this.mirar(j); this.seguir(j, f);
+        if (!enAire && c.ahora > this.proxSalto) { this.vy = -8.5; this.proxSalto = c.ahora + 900 + Math.random() * 1400; }   // brinca hacia ti
+        if (enAire) this.x += this.mirando * this.vel * 0.8 * f;
+        this.vy += 0.5 * f; this.y += this.vy * f;
+        if (this.y >= suelo) { this.y = suelo; this.vy = 0; }
+        this.contacto(j, c.ahora);
+    }
+    dibujar(ctx) {
+        this.sombra(ctx, 14, 4);
+        const t = performance.now(), aire = this.y < SUELO_Y - this.alto - 0.5, paso = Math.sin(t * 0.03 + this.anim) * 6, pA = aire ? -3 : paso, pB = aire ? 3 : -paso;
+        ctx.save(); ctx.translate(this.cx, this.y + this.alto / 2); ctx.scale(this.mirando, 1); ctx.rotate(0.12);       // corre inclinado hacia delante
+        ctx.lineCap = "round"; ctx.lineWidth = 4; ctx.strokeStyle = "#cdb8a4";                                           // piernas finas
+        ctx.beginPath(); ctx.moveTo(-3, 6); ctx.lineTo(-3 + pA, 15); ctx.moveTo(3, 6); ctx.lineTo(3 + pB, 15); ctx.stroke();
+        ctx.strokeStyle = "#2a2a2a"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-3 + pA, 15); ctx.lineTo(-1 + pA, 16); ctx.moveTo(3 + pB, 15); ctx.lineTo(5 + pB, 16); ctx.stroke();   // zapatos
+        ctx.lineCap = "butt";
+        ctx.fillStyle = "#4a4030"; ctx.fillRect(-7, 2, 14, 6);                                                           // short
+        ctx.fillStyle = gv(ctx, 0, -8, 0, 4, "#4a6ec2", "#2c447f"); ctx.fillRect(-7, -8, 14, 11);                        // playera de rayas
+        ctx.fillStyle = "rgba(255,255,255,0.35)"; for (const y of [-6, -2, 2]) ctx.fillRect(-7, y, 14, 1.5);
+        ctx.lineCap = "round"; ctx.strokeStyle = "#cdb8a4"; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(5, -5); ctx.lineTo(15, -2 + Math.sin(t * 0.02) * 2); ctx.stroke();                   // brazo en garra hacia delante
+        ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(16, -2); ctx.lineTo(20, -5); ctx.moveTo(16, -2); ctx.lineTo(21, -2); ctx.moveTo(16, -2); ctx.lineTo(20, 1); ctx.stroke();
+        ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(-6, -19); ctx.stroke(); ctx.lineCap = "butt";   // brazo que sostiene el globo
+        const bx = -6 + Math.sin(t * 0.004 + this.anim) * 3, by = -44;
+        ctx.strokeStyle = "rgba(230,230,230,0.6)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-6, -19); ctx.lineTo(bx, by + 11); ctx.stroke();
+        const gb = ctx.createRadialGradient(bx - 3, by - 5, 1, bx, by, 13); gb.addColorStop(0, "#ff7a7a"); gb.addColorStop(1, "#a50d0d");
+        ctx.fillStyle = gb; ctx.beginPath(); ctx.ellipse(bx, by, 9, 11, 0, 0, Math.PI * 2); ctx.fill();                  // globo rojo
+        ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.beginPath(); ctx.ellipse(bx - 3, by - 5, 2, 3.5, -0.5, 0, Math.PI * 2); ctx.fill();
+        // Cabeza: rostro normal de nino, pero poseido (ojos negros, venas oscuras, sonrisa de mas)
+        ctx.fillStyle = gr(ctx, 1, -15, 10, "#ecd7c3", "#b39a86"); ctx.beginPath(); ctx.arc(1, -15, 8.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2b1d14"; poli(ctx, [[-8, -18], [-9, -26], [-4, -22], [-2, -28], [2, -23], [5, -27], [8, -21], [10, -17], [9, -14], [-8, -14]]); ctx.fill();   // pelo desordenado
+        ctx.fillStyle = "#120a0a"; ctx.beginPath(); ctx.ellipse(-2, -15, 2.8, 3.4, 0, 0, Math.PI * 2); ctx.ellipse(5.5, -15, 2.8, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#e8f2ff"; ctx.fillRect(-2.6, -15.6, 1, 1); ctx.fillRect(5, -15.6, 1, 1);
+        ctx.strokeStyle = "rgba(70,30,70,0.75)"; ctx.lineWidth = 1; ctx.beginPath();
+        ctx.moveTo(-3, -12); ctx.lineTo(-6, -8); ctx.moveTo(6.5, -12); ctx.lineTo(9, -8); ctx.moveTo(-1, -19); ctx.lineTo(-3, -22); ctx.stroke();                   // venas
+        ctx.strokeStyle = "#2a0a0a"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(1.5, -11, 5, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke();                         // sonrisa
+        ctx.fillStyle = "#e8e0d0"; for (let i = -3; i <= 5; i += 2) ctx.fillRect(1.5 + i * 0.9, -8.2, 1, 1.4);
+        ctx.restore();
+    }
+}
+
+// ---------------- ABUELITO MUTANTE (Mundo 3) ----------------
+// Jorobado, con baston, gafas rotas y ropa de anciano. MUY lento y aguanta 5 balazos de pistola (100 de vida).
+// Si te alcanza te da un bastonazo con mucho retroceso. Al recibir disparos se le cae el baston (y queda tirado);
+// sin baston solo te manotea (poco dano, sin retroceso).
+class Abuelo extends Enemigo {
+    constructor(x, oleada) {
+        const e = escalaOleada(oleada);
+        super("abuelo", x, 44, 54, 100, 0.5 * e, 25 * e);
+        this.baston = true; this.estado = "caminando"; this.t = 0; this.tTotal = 1; this.dir = 1; this.golpeo = false;
+        this.anim = Math.random() * 10; this.proxAtaque = performance.now() + 1200;
+    }
+    alRecibir(ef) { if (this.baston) { this.baston = false; ef.bastonCae(this.cx + this.mirando * 20, this.y + 24); } }
+    contacto(j, ahora) { if (this.toca(j) && ahora - this.ultimoGolpe > 1200 && j.recibirDano(this.dano * 0.3)) this.ultimoGolpe = ahora; }
+    zona() { const alc = this.baston ? 70 : 46; return { x: this.dir > 0 ? this.cx : this.cx - alc, y: this.y, w: alc, h: this.alto }; }
+    actualizar(c) {
+        const j = c.jugador, f = c.f;
+        if (this.estado === "preparar") { this.t -= f; if (this.t <= 0) { this.estado = "golpe"; this.t = this.tTotal = 8; this.golpeo = false; } return; }
+        if (this.estado === "golpe") {
+            this.t -= f;
+            if (!this.golpeo && 1 - this.t / this.tTotal >= 0.4) {
+                this.golpeo = true; const z = this.zona();
+                if (j.x < z.x + z.w && j.x + j.ancho > z.x && j.y < z.y + z.h && j.y + j.alto > z.y && j.recibirDano(this.baston ? this.dano : this.dano * 0.4) && this.baston) {
+                    j.empujar(this.dir * 16); c.efectos.sacudir(1.4); c.efectos.particula(j.centroX, j.centroY, "#c33", 8, true);     // bastonazo: retroceso fuerte
+                }
+            }
+            if (this.t <= 0) { this.estado = "recuperar"; this.t = this.tTotal = 35; }
+            return;
+        }
+        if (this.estado === "recuperar") { this.t -= f; if (this.t <= 0) { this.estado = "caminando"; this.proxAtaque = c.ahora + 1500; } return; }
+        this.mirar(j); this.seguir(j, f);
+        if (Math.abs(j.centroX - this.cx) < 62 && c.ahora > this.proxAtaque) { this.dir = this.mirando; this.estado = "preparar"; this.t = this.tTotal = this.baston ? 28 : 18; }
+        this.contacto(j, c.ahora);
+    }
+    dibujar(ctx) {
+        this.sombra(ctx, 24, 6);
+        const t = performance.now(), E = this.estado, p = this.tTotal > 0 ? Math.min(1, Math.max(0, 1 - this.t / this.tTotal)) : 1;
+        const IDLE = [18, 4, 1.45], ALTO = [8, -24, -2.3], GOLPE = [28, -2, 0.7];                       // [x de la mano, y de la mano, angulo del baston]
+        const m3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+        const pose = E === "preparar" ? m3(IDLE, ALTO, p) : E === "golpe" ? m3(ALTO, GOLPE, Math.min(1, p * 3)) : E === "recuperar" ? m3(GOLPE, IDLE, p) : IDLE;
+        const d = E === "caminando" ? this.mirando : this.dir, cam = E === "caminando" ? Math.sin(t * 0.004 + this.anim) * 2.5 : 0;
+        ctx.save(); ctx.translate(this.cx, this.y + 27);
+        if (E === "preparar") { const z = this.zona(); ctx.fillStyle = "rgba(255,60,40," + (0.08 + 0.18 * p) + ")"; ctx.fillRect(z.x - this.cx, -27, z.w, 54); }   // zona del bastonazo
+        ctx.scale(d, 1);
+        ctx.fillStyle = gv(ctx, 0, 12, 0, 27, "#6f6f78", "#3d3d46"); ctx.fillRect(-10, 12, 8, 14 + cam * 0.4); ctx.fillRect(3, 12, 8, 14 - cam * 0.4);      // pantalon gris
+        ctx.fillStyle = "#7a4a3a"; ctx.fillRect(-12, 25, 12, 3); ctx.fillRect(2, 25, 12, 3);                                                          // pantuflas
+        ctx.fillStyle = gv(ctx, 0, -27, 0, 12, "#7a5640", "#40291d");                                                                                 // cardigan marron, encorvado
+        poli(ctx, [[-18, -4], [-16, -20], [-6, -27], [8, -23], [15, -12], [14, 12], [-13, 12]]); ctx.fill();
+        ctx.fillStyle = "#d8d0c0"; poli(ctx, [[8, -20], [14, -10], [10, -4], [6, -14]]); ctx.fill();                                                  // camisa y cuello
+        ctx.fillStyle = "#c9b27a"; for (const y of [-6, 0, 6]) ctx.fillRect(9, y, 2, 2);                                                              // botones
+        ctx.fillStyle = gr(ctx, -14, -14, 12, "#8d7fa0", "#4a3d58"); ctx.beginPath(); ctx.ellipse(-14, -14, 12, 10, 0.3, 0, Math.PI * 2); ctx.fill();   // joroba / tumor
+        ctx.fillStyle = "#9bbf5a"; for (const [px, py] of [[-18, -18], [-10, -20], [-15, -9]]) { ctx.beginPath(); ctx.arc(px, py, 2.4, 0, Math.PI * 2); ctx.fill(); }   // pustulas
+        ctx.strokeStyle = "rgba(70,40,90,0.7)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-22, -10); ctx.lineTo(-16, -14); ctx.lineTo(-18, -6); ctx.stroke();
+        ctx.strokeStyle = "#7d8c6c"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(-2, -12); ctx.lineTo(-6, 16); ctx.stroke();   // brazo mutante, hinchado
+        ctx.fillStyle = "#7d8c6c"; ctx.beginPath(); ctx.arc(-6, 18, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(70,40,90,0.7)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(-7, 8); ctx.lineTo(-5, 16); ctx.stroke();
+        ctx.fillStyle = gr(ctx, 12, -20, 10, "#b3c0a3", "#69795c"); ctx.beginPath(); ctx.arc(12, -20, 9, 0, Math.PI * 2); ctx.fill();                  // cabeza
+        ctx.strokeStyle = "#e8e8e8"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(6, -28); ctx.lineTo(9, -31); ctx.moveTo(11, -29); ctx.lineTo(13, -32); ctx.moveTo(15, -28); ctx.lineTo(18, -30); ctx.stroke();   // pelo ralo
+        ctx.strokeStyle = "#222"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(9, -21, 4, 0, Math.PI * 2); ctx.arc(17, -21, 4, 0, Math.PI * 2); ctx.moveTo(13, -21); ctx.lineTo(13, -21); ctx.stroke();   // gafas
+        ctx.fillStyle = "rgba(200,220,255,0.25)"; ctx.beginPath(); ctx.arc(9, -21, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(17, -21, 1.8, 0, Math.PI * 2); ctx.fill();                                                  // ojo mutante brillante
+        ctx.strokeStyle = "#111"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(6, -24); ctx.lineTo(10, -19); ctx.lineTo(8, -17); ctx.moveTo(15, -24); ctx.lineTo(19, -18); ctx.stroke();   // lentes rotos
+        ctx.strokeStyle = "#3a1a1a"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(14, -13, 3, 0.2 * Math.PI, 0.8 * Math.PI, true); ctx.stroke();      // boca caida
+        const H = [pose[0], pose[1]], a = pose[2];                                                                                                    // brazo con el baston
+        ctx.strokeStyle = "#6a4a35"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(8, -12); ctx.lineTo(H[0], H[1]); ctx.stroke();
+        ctx.fillStyle = "#a9b79a"; ctx.beginPath(); ctx.arc(H[0], H[1], 3.2, 0, Math.PI * 2); ctx.fill();
+        if (this.baston) {
+            const tx = H[0] + Math.cos(a) * 34, ty = H[1] + Math.sin(a) * 34, ox = H[0] - Math.cos(a) * 6, oy = H[1] - Math.sin(a) * 6;
+            ctx.strokeStyle = "#5a3b1d"; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(tx, ty); ctx.stroke();
+            ctx.beginPath(); ctx.arc(ox + Math.cos(a - 1.57) * 3, oy + Math.sin(a - 1.57) * 3, 3.5, a - 3, a + 0.4); ctx.stroke();                         // empunadura curva
+        }
+        ctx.lineCap = "butt";
+        ctx.restore();
+    }
+}
+
+// Decide que enemigo sale. 'restantes' = cuantos faltan por salir (1 = el ultimo de la oleada)
+function crearEnemigo(oleada, restantes, izquierda) {
+    const x = izquierda ? -70 : ANCHO + 70;
+    if (oleada === 6 && restantes === 1) return new JefeRosa(x, oleada);
+    if (oleada === 10) return new JefeRosa(x, oleada);
+    if (oleada === 30 && restantes === 1) return new Diederzeit(x, oleada);
+    if (oleada > 10 && restantes === 1) return oleada % 5 === 0 ? new JefeMusculoso(x, oleada) : new JefeRosa(x, oleada);
+    if (oleada > 20) {                                      // Mundo 3: tambien salen ninos poseidos y abuelitos mutantes
+        const r = Math.random();
+        if (r < 0.22) return new NinoPoseido(x, oleada);
+        if (r < 0.36) return new Abuelo(x, oleada);
+    }
+    return new Zombi(x, oleada, oleada >= 8 && Math.random() < 0.15);
+}
+
+// ==================== Drops.js ====================
+// Drops.js
+// Objetos que quedan en el suelo: botiquines (Mundo 1), frutas (Mundo 2), municion y armas.
+// Para recogerlos hay que AGACHARSE (S) encima.
+const CURAS = { botiquin: [25, "#00ff00"], manzana: [20, "#ff9999"], platano: [35, "#ffff99"], sandia: [60, "#99ff99"] };
+const DURACION = { cargador: 10000, escopeta: 10000, m4: 10000 };      // el resto dura 8 s
+
+class Drop {
+    constructor(x, tipo) {
+        this.x = x; this.y = SUELO_Y - 20; this.ancho = 20; this.alto = 20;
+        this.tipo = tipo; this.nace = performance.now(); this.duracion = DURACION[tipo] || 8000;
+    }
+    toca(j) { return j.x < this.x + this.ancho && j.x + j.ancho > this.x && j.y < this.y + this.alto && j.y + j.alto > this.y; }
+    restante(ahora) { return this.duracion - (ahora - this.nace); }
+
+    dibujar(ctx, ahora, mostrarAyuda, calido = false) {
+        const parpadeo = this.restante(ahora) < 2000 ? 0.5 + 0.5 * Math.sin(ahora * 0.008) : 1;   // avisa que va a desaparecer
+        if (calido) {                                         // Mundo 3 (descanso): brillo calido que se ve de lejos
+            const cx = this.x + 10, cy = this.y + 10, pulso = 0.5 + 0.5 * Math.sin(ahora * 0.004 + this.x), bot = this.tipo === "botiquin", r = (bot ? 46 : 34) + pulso * 6;
+            ctx.save(); ctx.globalAlpha = parpadeo; ctx.globalCompositeOperation = "lighter";
+            const gl = ctx.createRadialGradient(cx, cy, 2, cx, cy, r); gl.addColorStop(0, "rgba(255,205,120," + (bot ? 0.6 : 0.35) + ")"); gl.addColorStop(1, "rgba(255,170,80,0)");
+            ctx.fillStyle = gl; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+            if (bot) { ctx.strokeStyle = "rgba(255,225,150," + (0.35 + 0.3 * pulso) + ")"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 16 + pulso * 5, 0, Math.PI * 2); ctx.stroke(); }
+            ctx.restore();
+        }
+        ctx.globalAlpha = parpadeo;
+        Drop.icono(ctx, this.tipo, this.x, this.y + Math.sin(ahora * 0.004 + this.x) * 2);
+        ctx.globalAlpha = 1;
+        if (mostrarAyuda) { ctx.fillStyle = "#fff"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center"; ctx.fillText("[S] recoger", this.x + 10, this.y - 12); }
+    }
+
+    // Dibuja el icono en la esquina (x, y) de una caja de 20x20. Tambien lo usan las frutas voladoras.
+    static icono(ctx, tipo, x, y) {
+        if (tipo === "molotov") {                                                   // botella verde con trapo encendido
+            ctx.fillStyle = "#3f7a45"; ctx.fillRect(x + 6, y + 7, 9, 12); ctx.fillRect(x + 8, y + 3, 5, 5);
+            ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(x + 7, y + 9, 2, 8);
+            ctx.fillStyle = "#d9c9a0"; ctx.fillRect(x + 8, y + 1, 5, 3);
+            ctx.fillStyle = "#ff4a0f"; ctx.beginPath(); ctx.moveTo(x + 8, y + 1); ctx.quadraticCurveTo(x + 9, y - 4, x + 10.5, y - 7); ctx.quadraticCurveTo(x + 12, y - 3, x + 13, y + 1); ctx.fill();
+            ctx.fillStyle = "#ffb21f"; ctx.beginPath(); ctx.moveTo(x + 9.5, y + 1); ctx.quadraticCurveTo(x + 10.5, y - 2, x + 11, y - 4); ctx.quadraticCurveTo(x + 12, y - 1, x + 11.5, y + 1); ctx.fill();
+            return;
+        }
+        if (tipo === "cargador") {
+            ctx.fillStyle = "#556b2f"; ctx.fillRect(x, y, 20, 20); ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = 2; ctx.strokeRect(x, y, 20, 20);
+            ctx.fillStyle = "#888"; ctx.fillRect(x + 6, y + 4, 8, 12); ctx.fillStyle = "#ffd700"; ctx.fillRect(x + 8, y + 2, 4, 4);
+        } else if (tipo === "botiquin") {
+            ctx.fillStyle = "#fff"; ctx.fillRect(x, y, 20, 20); ctx.strokeStyle = "#d32f2f"; ctx.lineWidth = 2; ctx.strokeRect(x, y, 20, 20);
+            ctx.fillStyle = "#4caf50"; ctx.fillRect(x + 8, y + 4, 4, 12); ctx.fillRect(x + 4, y + 8, 12, 4);
+        } else if (tipo === "manzana") {
+            ctx.fillStyle = "#ff3333"; ctx.beginPath(); ctx.arc(x + 10, y + 12, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#800000"; ctx.lineWidth = 1; ctx.stroke();
+            ctx.fillStyle = "#4caf50"; ctx.fillRect(x + 9, y + 2, 2, 4); ctx.fillRect(x + 11, y + 2, 5, 3);
+        } else if (tipo === "platano") {
+            ctx.fillStyle = "#ffeb3b"; ctx.beginPath();
+            ctx.arc(x + 10, y + 4, 12, 0.2 * Math.PI, 0.8 * Math.PI); ctx.arc(x + 10, y + 8, 10, 0.8 * Math.PI, 0.2 * Math.PI, true); ctx.fill();
+            ctx.fillStyle = "#4a3219"; ctx.fillRect(x + 1, y + 8, 3, 3); ctx.fillRect(x + 16, y + 8, 3, 3);
+        } else if (tipo === "sandia") {
+            ctx.fillStyle = "#4caf50"; ctx.beginPath(); ctx.arc(x + 10, y + 10, 10, 0, Math.PI); ctx.fill();
+            ctx.fillStyle = "#ff3333"; ctx.beginPath(); ctx.arc(x + 10, y + 10, 8, 0, Math.PI); ctx.fill();
+            ctx.fillStyle = "#000"; ctx.fillRect(x + 6, y + 14, 1, 2); ctx.fillRect(x + 12, y + 14, 1, 2);
+        } else if (tipo === "escopeta") {
+            ctx.fillStyle = "#4a3219"; ctx.fillRect(x - 5, y + 5, 12, 8);
+            ctx.fillStyle = "#333"; ctx.fillRect(x + 7, y + 6, 18, 4); ctx.fillStyle = "#888"; ctx.fillRect(x + 7, y + 10, 18, 2);
+            ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.strokeRect(x - 5, y + 5, 25, 8);
+        } else if (tipo === "m4") {
+            ctx.fillStyle = "#111"; ctx.fillRect(x - 10, y, 40, 20); ctx.strokeStyle = "#00e5ff"; ctx.lineWidth = 2; ctx.strokeRect(x - 10, y, 40, 20);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 12px Arial"; ctx.textAlign = "center"; ctx.fillText("M4", x + 10, y + 14);
+        } else if (tipo === "municion_escopeta") {
+            ctx.fillStyle = "#2e7d32"; ctx.fillRect(x, y, 20, 20); ctx.strokeStyle = "#111"; ctx.lineWidth = 2; ctx.strokeRect(x, y, 20, 20);
+            ctx.fillStyle = "#d32f2f"; ctx.fillRect(x + 4, y - 4, 4, 10); ctx.fillRect(x + 12, y - 4, 4, 10);
+            ctx.fillStyle = "#ffd700"; ctx.fillRect(x + 4, y + 4, 4, 3); ctx.fillRect(x + 12, y + 4, 4, 3);
+        }
+    }
+}
+
+// Aplica el efecto del drop al jugador. Devuelve true si se uso (y hay que borrarlo).
+function recoger(d, j, ef) {
+    if (d.tipo === "molotov") { if (j.molotovs >= 9) return false; j.molotovs++; ef.texto(j.x, j.y - 20, "+1 MOLOTOV", "#ffb74d"); return true; }
+    if (CURAS[d.tipo]) {
+        if (j.hp >= j.hpMax) return false;                                  // no gastes comida con la vida llena
+        const [n, color] = CURAS[d.tipo];
+        j.hp = Math.min(j.hpMax, j.hp + n); ef.texto(j.x, j.y - 20, "+" + n + " HP", color); return true;
+    }
+    if (d.tipo === "cargador") { if (j.cargadores >= 9) return false; j.cargadores++; return true; }
+    if (d.tipo === "escopeta") { if (j.tieneEscopeta) return false; j.darArma("escopeta"); return true; }
+    if (d.tipo === "m4") { if (j.tieneM4) return false; j.darArma("m4"); return true; }
+    if (d.tipo === "municion_escopeta") { if (!j.tieneEscopeta) return false; j.municion.escopeta = MUNICION.escopeta.cargador; return true; }
+    return false;
+}
+
+// ==================== Cinematica.js ====================
+// Cinematica.js
+// Final del Mundo 2: el jugador huye corriendo y una horda (8 zombis + 2 Jefes Musculosos)
+// derriba la puerta de la Fruteria y la devora. Termina con un fundido a negro: "MUNDO 3: EL PARQUE".
+// Corre sola (sin controles): main.js solo llama a actualizar() y dibujar() mientras this.terminada sea false.
+const ORDEN = ["z", "z", "z", "b", "z", "z", "z", "b", "z", "z"];     // 8 zombis y 2 jefes, en el orden en que salen
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+class CinematicaM2 {
+    constructor(jugador, efectos) {
+        this.j = jugador; this.ef = efectos;
+        this.sigOleada = 21; this.quemado = false;     // oleada con la que sigue el juego
+        this.t = 0; this.terminada = false;
+        this.horda = []; this.sudor = []; this.astillas = [];
+        this.siguiente = 0;                       // cuantos de la horda han salido ya
+        this.tLlegada = null; this.puertaRota = false; this.tRotura = 0;
+        this.miedo = 0; this.rojo = 0; this.tDentro = 0; this.negro = 0; this.tTexto = 0;
+
+        const j = jugador;                        // el jugador ignora el teclado: lo controlamos nosotros
+        Object.assign(j.entrada, { izquierda: false, derecha: true, abajo: false });
+        if (j.agachado) { const pies = j.y + j.alto; j.agachado = false; j.alto = JUGADOR.alto; j.y = pies - j.alto; }
+        j.congelado = 0; j.recargando = false; j.dashTimer = 0; j.mirandoDerecha = true; j.angulo = 0;
+    }
+
+    actualizar() {
+        const j = this.j, ef = this.ef;
+        this.t++;
+
+        // 1) El jugador corre hacia la derecha (y puede salirse de la pantalla)
+        j.paso += 0.25;
+        if (j.x < ANCHO + 80) j.x += 5.5;
+        j.velY += GRAVEDAD; j.y += j.velY;
+        if (j.y + j.alto >= SUELO_Y) { j.y = SUELO_Y - j.alto; j.velY = 0; j.enElSuelo = true; }
+
+        // 2) La horda sale desde la izquierda, uno cada 12 frames
+        if (this.siguiente < ORDEN.length && this.t >= 20 + this.siguiente * 12) {
+            const jefe = ORDEN[this.siguiente] === "b", e = jefe ? new JefeMusculoso(-120, 20) : new Zombi(-60, 20);
+            e.vc = jefe ? 3.4 : 4.2 + Math.random() * 0.5;          // velocidad de carrera
+            e.tx = 446 - this.siguiente * 30;                       // donde se pega a la puerta (los primeros, mas cerca)
+            e.llego = false; e.alfa = 1; e.mirando = 1;
+            if (jefe) { e.estado = "embistiendo"; e.dirCarga = 1; }  // los jefes corren en pose de embestida
+            this.horda.push(e); this.siguiente++;
+        }
+
+        // 3) La Fruteria entra en panico: ojos gigantes y sudor frio
+        if (!this.puertaRota) this.miedo = Math.min(1, Math.max(0, (this.t - 30) / 80));
+        if (this.miedo > 0.25 && !this.puertaRota && this.t % 5 === 0) this.sudor.push({ x: rnd(410, 590), y: rnd(205, 270), vy: rnd(0.6, 1.4) });
+        if (this.miedo > 0.6 && !this.puertaRota && this.t % 25 === 0) ef.sacudir(0.35);
+        for (const s of this.sudor) { s.y += s.vy; s.vy += 0.03; }
+        this.sudor = this.sudor.filter((s) => s.y < SUELO_Y - 4);
+
+        // 4) La horda corre hacia la puerta, golpea y la rompe; luego entra en tropel
+        for (const e of this.horda) {
+            if (!this.puertaRota) {
+                if (!e.llego) {
+                    e.x += e.vc;
+                    if (e.x + e.ancho >= e.tx) { e.x = e.tx - e.ancho; e.llego = true; if (this.tLlegada === null) this.tLlegada = this.t; }
+                }
+            } else {
+                e.x += e.vc * 0.8;
+                if (e.cx > 465) e.alfa = Math.max(0, 1 - (e.cx - 465) / 45);     // se van "metiendo" en la tienda
+            }
+        }
+        if (this.tLlegada !== null && !this.puertaRota) {
+            const dt = this.t - this.tLlegada;
+            if (dt % 14 === 0) { ef.sacudir(0.7); ef.particula(452, rnd(300, 410), "#8a6238", 3); }     // golpes contra la puerta
+            if (dt >= 95) this.romper();
+        }
+        if (this.puertaRota) {
+            this.rojo = Math.min(0.7, this.rojo + 0.005);                         // la fachada se tine de rojo
+            if (this.t - this.tRotura < 150 && this.t % 10 === 0) { ef.particula(500, 340, "#8b0000", 8, true); ef.mancha(rnd(430, 570), 14, "#7a0000"); }
+        }
+        this.horda = this.horda.filter((e) => !this.puertaRota || e.alfa > 0.01);
+
+        // 5) Astillas de madera
+        for (const a of this.astillas) {
+            a.vy += 0.35; a.x += a.vx; a.y += a.vy; a.rot += a.vr; a.edad++;
+            if (a.y >= SUELO_Y - 2 && a.vy > 0) { a.y = SUELO_Y - 2; a.vy *= -0.4; a.vx *= 0.7; a.vr *= 0.5; }
+            if (a.edad > 240) a.vida -= 0.02;
+        }
+        this.astillas = this.astillas.filter((a) => a.vida > 0);
+
+        // 6) Cuando la ultima criatura entra: pausa, fundido a negro y titulo
+        if (this.puertaRota && this.siguiente >= ORDEN.length && this.horda.length === 0 && !this.tDentro) this.tDentro = this.t;
+        if (this.tDentro && this.t - this.tDentro > 60) {
+            this.negro = Math.min(1, (this.t - this.tDentro - 60) / 90);
+            if (this.negro >= 1 && !this.tTexto) this.tTexto = this.t;
+            if (this.tTexto && this.t - this.tTexto > 170) this.terminada = true;
+        }
+    }
+
+    romper() {
+        this.puertaRota = true; this.tRotura = this.t; this.miedo = 0;
+        this.ef.sacudir(2.8); this.ef.particula(500, 350, "#6b4a2b", 20);
+        for (let i = 0; i < 36; i++) this.astillas.push({ x: rnd(455, 545), y: rnd(255, 425), vx: rnd(-4.5, 4.5), vy: rnd(-7, -2),
+            rot: rnd(0, 6), vr: rnd(-0.4, 0.4), w: rnd(8, 26), h: rnd(3, 6), vida: 1, edad: 0, c: Math.random() > 0.5 ? "#6b4a2b" : "#8a6238" });
+    }
+
+    dibujar(ctx, fondo, ahora) {
+        const j = this.j, ef = this.ef;
+        fondo.dibujar(ctx, 20, 500, 200, j.centroX, ahora, { rota: this.puertaRota, sinOjos: true });
+
+        if (this.rojo > 0) {                                                       // sangre sobre la fachada
+            ctx.fillStyle = "rgba(150,0,10," + this.rojo + ")"; ctx.fillRect(400, 150, 200, SUELO_Y - 150);
+            ctx.fillStyle = "rgba(110,0,0," + Math.min(1, this.rojo * 1.4) + ")";
+            for (let k = 0; k < 14; k++) ctx.fillRect(404 + k * 14, 228, 4, this.rojo * (40 + 170 * Math.abs(Math.sin(k * 7.3))));
+        }
+        ef.dibujarSuelo(ctx);
+
+        if (!this.puertaRota && this.miedo > 0) {                                  // ojos verdes gigantes y asustados (pupilas diminutas)
+            const m = this.miedo, tem = (Math.random() - 0.5) * 2.5 * m, r = 5 + m * 15;
+            for (const ex of [487, 513]) {
+                ctx.fillStyle = "rgba(20,100,40,0.35)"; ctx.beginPath(); ctx.arc(ex + tem, 295, r + 6, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#1b6b2c"; ctx.beginPath(); ctx.arc(ex + tem, 295, r, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#3fae5a"; ctx.beginPath(); ctx.arc(ex + tem - r * 0.35, 295 - r * 0.35, r * 0.25, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(ex + tem, 295, Math.max(1.5, r * 0.18), 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        for (const s of this.sudor) {                                              // gotas de sudor frio resbalando por la fachada
+            ctx.fillStyle = "rgba(160,215,255,0.9)"; ctx.beginPath(); ctx.arc(s.x, s.y + 1, 3, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(s.x - 3, s.y + 0.5); ctx.lineTo(s.x, s.y - 6); ctx.lineTo(s.x + 3, s.y + 0.5); ctx.fill();
+        }
+
+        for (const e of this.horda) { ctx.globalAlpha = e.alfa; e.dibujar(ctx); }
+        ctx.globalAlpha = 1;
+        j.dibujar(ctx);
+
+        for (const a of this.astillas) {
+            ctx.save(); ctx.globalAlpha = Math.max(0, a.vida); ctx.translate(a.x, a.y); ctx.rotate(a.rot);
+            ctx.fillStyle = a.c; ctx.fillRect(-a.w / 2, -a.h / 2, a.w, a.h); ctx.restore();
+        }
+        ef.dibujar(ctx);
+
+        const barra = Math.min(34, this.t);                                        // barras de cine
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ANCHO, barra); ctx.fillRect(0, 450 - barra, ANCHO, barra);
+        if (this.negro > 0) { ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, 450); }
+        if (this.tTexto) {
+            ctx.globalAlpha = Math.min(1, (this.t - this.tTexto) / 40);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.textAlign = "center"; ctx.fillText("MUNDO 3: EL PARQUE", ANCHO / 2, 450 / 2 + 12);
+            ctx.globalAlpha = 1;
+        }
+    }
+}
+
+// Deja al jugador quieto y de pie mientras dura una cinematica
+function quietarJugador(j) {
+    Object.assign(j.entrada, { izquierda: false, derecha: false, abajo: false });
+    if (j.agachado) { const pies = j.y + j.alto; j.agachado = false; j.alto = JUGADOR.alto; j.y = pies - j.alto; }
+    j.congelado = 0; j.recargando = false; j.dashTimer = 0; j.empuje = 0; j.mirandoDerecha = true; j.angulo = 0;
+}
+
+// Fin de la oleada 30 con 15 o mas molotovs usadas: el parque se quema (fuego, cielo rojo, arboles en llamas) y empieza el Mundo 4
+class CinematicaQuemado {
+    constructor(jugador, efectos) {
+        this.j = jugador; this.ef = efectos; this.sigOleada = 31; this.quemado = true;
+        this.t = 0; this.terminada = false; this.frente = -30; this.negro = 0; this.tTexto = 0;
+        this.arboles = [{ x: 190, h: 230, copa: 110, fuego: 0 }, { x: 905, h: 260, copa: 125, fuego: 0 }];
+        quietarJugador(jugador);
+    }
+    actualizar() {
+        const ef = this.ef; this.t++;
+        this.frente += 2.8;                                                     // el fuego avanza por el suelo de izquierda a derecha
+        if (this.t % 2 === 0) ef.particula(Math.max(0, Math.min(ANCHO, this.frente - rnd(0, 140))), SUELO_Y - 20, "#ff8a2a", 1);
+        if (this.t % 30 === 0) ef.sacudir(0.4);
+        for (const a of this.arboles) {
+            if (this.frente > a.x - 40) a.fuego = Math.min(1, a.fuego + 0.012);
+            if (a.fuego > 0.3 && this.t % 3 === 0) ef.particula(a.x + rnd(-a.copa, a.copa), SUELO_Y - a.h, "#ffb347", 1);
+        }
+        if (this.t > 430) this.negro = Math.min(1, (this.t - 430) / 80);
+        if (this.negro >= 1 && !this.tTexto) this.tTexto = this.t;
+        if (this.tTexto && this.t - this.tTexto > 170) this.terminada = true;
+    }
+    dibujar(ctx, fondo, ahora) {
+        const j = this.j, ef = this.ef, k = Math.min(1, this.t / 260);
+        fondo.dibujar(ctx, 30, 500, 200, j.centroX, ahora, {});
+        ctx.fillStyle = "rgba(210,40,0," + 0.5 * k + ")"; ctx.fillRect(0, 0, ANCHO, ALTO);                       // cielo rojo
+        const sk = ctx.createLinearGradient(0, 0, 0, SUELO_Y); sk.addColorStop(0, "rgba(120,0,0," + 0.35 * k + ")"); sk.addColorStop(1, "rgba(255,120,20," + 0.3 * k + ")");
+        ctx.fillStyle = sk; ctx.fillRect(0, 0, ANCHO, ALTO);
+        for (let i = 0; i < 9; i++) {                                                                              // humo negro que sube
+            const x = (i * 130 + 60) % ANCHO, y = SUELO_Y - ((ahora * 0.03 + i * 57) % 360), r = 40 + (i % 3) * 20;
+            if (x < this.frente) { const g = ctx.createRadialGradient(x, y, 2, x, y, r); g.addColorStop(0, "rgba(20,15,15," + 0.35 * k + ")"); g.addColorStop(1, "rgba(20,15,15,0)"); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+        }
+        for (let x = 0; x <= Math.min(ANCHO, this.frente); x += 14) {                                              // llamas del suelo hasta el frente
+            const h = (26 + 34 * Math.abs(Math.sin(ahora * 0.01 + x * 0.13))) * Math.min(1, (this.frente - x) / 60);
+            if (h > 1) llama(ctx, x, SUELO_Y + 2, 11, h);
+        }
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        const fx = Math.max(0, Math.min(ANCHO, this.frente)), gl = ctx.createRadialGradient(fx, SUELO_Y - 20, 10, fx, SUELO_Y - 20, 260);
+        gl.addColorStop(0, "rgba(255,130,40,0.5)"); gl.addColorStop(1, "rgba(255,60,0,0)"); ctx.fillStyle = gl; ctx.fillRect(fx - 260, SUELO_Y - 280, 520, 300); ctx.restore();
+        for (const a of this.arboles) if (a.fuego > 0) {                                                           // arboles en llamas
+            ctx.save(); ctx.globalCompositeOperation = "lighter";
+            const g = ctx.createRadialGradient(a.x, SUELO_Y - a.h, 10, a.x, SUELO_Y - a.h, a.copa * 1.6);
+            g.addColorStop(0, "rgba(255,120,30," + 0.55 * a.fuego + ")"); g.addColorStop(1, "rgba(255,60,0,0)");
+            ctx.fillStyle = g; ctx.fillRect(a.x - a.copa * 1.6, SUELO_Y - a.h - a.copa * 1.6, a.copa * 3.2, a.copa * 3.2); ctx.restore();
+            for (let i = 0; i < 10; i++) llama(ctx, a.x - a.copa + i * (a.copa * 2 / 9), SUELO_Y - a.h + 14 - Math.abs(Math.sin(i * 2.3)) * a.copa * 0.5, 12, (30 + 40 * Math.abs(Math.sin(ahora * 0.009 + i * 1.9))) * a.fuego);
+            for (const dx of [-12, 12]) llama(ctx, a.x + dx, SUELO_Y, 9, 40 * a.fuego * (0.7 + 0.3 * Math.sin(ahora * 0.01 + dx)));
+        }
+        j.dibujar(ctx);
+        ef.dibujar(ctx);
+        const barra = Math.min(34, this.t);
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ANCHO, barra); ctx.fillRect(0, ALTO - barra, ANCHO, barra);
+        if (this.negro > 0) { ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, ALTO); }
+        if (this.tTexto) {
+            ctx.globalAlpha = Math.min(1, (this.t - this.tTexto) / 40); ctx.textAlign = "center";
+            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText("MUNDO 4", ANCHO / 2, ALTO / 2);
+            ctx.fillStyle = "#ff7a3a"; ctx.font = "20px Arial"; ctx.fillText("EN CONSTRUCCIÓN", ANCHO / 2, ALTO / 2 + 35); ctx.globalAlpha = 1;
+        }
+    }
+}
+
+// Fin de la oleada 30 (menos de 15 molotovs): transicion normal al Mundo 4 con un fundido a negro
+class TransicionMundo {
+    constructor(jugador, efectos, titulo, sub) {
+        this.j = jugador; this.ef = efectos; this.titulo = titulo; this.sub = sub; this.sigOleada = 31; this.quemado = false;
+        this.t = 0; this.terminada = false; this.negro = 0; this.tTexto = 0;
+        quietarJugador(jugador);
+    }
+    actualizar() {
+        this.t++; this.negro = Math.min(1, this.t / 60);
+        if (this.negro >= 1 && !this.tTexto) this.tTexto = this.t;
+        if (this.tTexto && this.t - this.tTexto > 150) this.terminada = true;
+    }
+    dibujar(ctx, fondo, ahora) {
+        fondo.dibujar(ctx, 30, 500, 200, this.j.centroX, ahora, {});
+        this.j.dibujar(ctx); this.ef.dibujar(ctx);
+        ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, ALTO);
+        if (this.tTexto) {
+            ctx.globalAlpha = Math.min(1, (this.t - this.tTexto) / 40); ctx.textAlign = "center";
+            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText(this.titulo, ANCHO / 2, ALTO / 2);
+            ctx.fillStyle = "#9fb3c8"; ctx.font = "20px Arial"; ctx.fillText(this.sub, ANCHO / 2, ALTO / 2 + 35); ctx.globalAlpha = 1;
+        }
+    }
+}
+
+// ==================== DevMenu.js ====================
+// DevMenu.js
+// Menu de desarrollador. F5 lo abre/cierra; con el menu abierto, F6-F12 hacen cosas de prueba:
+//   F6  Modo dios            Shift+F6  Mostrar hitboxes
+//   F7  Oleada +1            Shift+F7  Oleada -1
+//   F8  Oleada clave (1,6,10,11,15,20,21,25,30)    Shift+F8  hacia atras
+//   F9  Reponer todo (vida, municion, armas, granadas) y revivir
+//   F10 Municion infinita    Shift+F10 Velocidad del juego (0.5x / 1x / 2x / 3x)
+//   F11 Elegir enemigo       Shift+F11 hacia atras
+//   F12 Invocar el enemigo elegido     Shift+F12  Eliminar a todos (en la oleada 20 dispara la cinematica)
+// No toca la logica del juego: solo llama a las funciones que main.js le pasa en 'juego'.
+const SALTOS = [1, 6, 10, 11, 15, 20, 21, 25, 30];
+const ENEMIGOS = [["Zombi", "zombie"], ["Zombi corredor", "corredor"], ["Jefe Rosa", "rosa"], ["Jefe Musculoso", "musculoso"], ["Diederzeit", "diederzeit"], ["Nino poseido", "nino"], ["Abuelito mutante", "abuelo"]];
+const VELOCIDADES = [0.5, 1, 2, 3];
+
+class DevMenu {
+    constructor(juego) {
+        this.juego = juego;                     // { jugador, oleada(), irAOleada(n), reponer(), invocar(tipo), matarTodos(), stats() }
+        this.abierto = false;
+        this.hitboxes = false; this.municionInf = false; this.iVel = 1;
+        this.iEnemigo = 0; this.iSalto = 0;
+        this.aviso = ""; this.tAviso = 0;
+        this.fps = 60; this.cuenta = 0; this.t0 = performance.now();
+    }
+    get velocidad() { return VELOCIDADES[this.iVel]; }
+    avisar(texto) { this.aviso = texto; this.tAviso = 150; }
+
+    // Recibe el evento de teclado de una tecla F5..F12
+    tecla(e) {
+        if (e.repeat) return;
+        const n = Number(e.key.slice(1)), dir = e.shiftKey ? -1 : 1, j = this.juego, jug = j.jugador;
+        if (n === 5) { this.abierto = !this.abierto; return; }
+        if (!this.abierto) return;                                    // los demas atajos solo con el menu abierto (evita accidentes)
+        if (n === 6) {
+            if (e.shiftKey) { this.hitboxes = !this.hitboxes; this.avisar("Hitboxes " + (this.hitboxes ? "ON" : "OFF")); }
+            else { jug.dios = !jug.dios; this.avisar("Modo dios " + (jug.dios ? "ON" : "OFF")); }
+        } else if (n === 7) { j.irAOleada(j.oleada() + dir); this.avisar("Oleada " + j.oleada()); }
+        else if (n === 8) { this.iSalto = (this.iSalto + dir + SALTOS.length) % SALTOS.length; j.irAOleada(SALTOS[this.iSalto]); this.avisar("Salto a la oleada " + j.oleada()); }
+        else if (n === 9) {
+            if (e.shiftKey) { j.forzarMolotovs(); this.avisar("Molotovs usadas = 15 (cinematica del parque quemado lista)"); }
+            else { j.reponer(); this.avisar("Todo repuesto"); }
+        }
+        else if (n === 10) {
+            if (e.shiftKey) { this.iVel = (this.iVel + 1) % VELOCIDADES.length; this.avisar("Velocidad " + this.velocidad + "x"); }
+            else { this.municionInf = !this.municionInf; this.avisar("Municion infinita " + (this.municionInf ? "ON" : "OFF")); }
+        } else if (n === 11) { this.iEnemigo = (this.iEnemigo + dir + ENEMIGOS.length) % ENEMIGOS.length; this.avisar("Enemigo: " + ENEMIGOS[this.iEnemigo][0]); }
+        else if (n === 12) {
+            if (e.shiftKey) { j.matarTodos(); this.avisar("Todos eliminados"); }
+            else { j.invocar(ENEMIGOS[this.iEnemigo][1]); this.avisar("Invocado: " + ENEMIGOS[this.iEnemigo][0]); }
+        }
+    }
+
+    // Cajas de colision (para depurar). Se dibuja DENTRO de la escena.
+    dibujarHitboxes(ctx, j, enemigos, drops) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "#00ff66"; ctx.strokeRect(j.x, j.y, j.ancho, j.alto);
+        ctx.strokeStyle = "#ffd54f"; for (const d of drops) ctx.strokeRect(d.x, d.y, d.ancho, d.alto);
+        for (const z of enemigos) {
+            ctx.strokeStyle = "#ff3355"; ctx.strokeRect(z.x, z.y, z.ancho, z.alto);
+            let zona = null;                                                     // zona de golpe de los jefes mientras atacan
+            if (z.tipo === "jefe" && (z.estado === "preparar" || z.estado === "estocada")) zona = z.zona();
+            else if (z.tipo === "diederzeit" && z.estado !== "caminando" && z.estado !== "recuperar") zona = z.zona(z.estado === "alzar" || z.estado === "retraer" ? 354 : 120);
+            if (zona) { ctx.strokeStyle = "#ff66cc"; ctx.setLineDash([4, 3]); ctx.strokeRect(zona.x, zona.y, zona.w, zona.h); ctx.setLineDash([]); }
+        }
+    }
+
+    dibujar(ctx) {
+        const ahora = performance.now(); this.cuenta++;
+        if (ahora - this.t0 >= 500) { this.fps = Math.round(this.cuenta * 1000 / (ahora - this.t0)); this.cuenta = 0; this.t0 = ahora; }
+        const j = this.juego, jug = j.jugador, activos = [];
+        if (jug.dios) activos.push("DIOS"); if (this.hitboxes) activos.push("HITBOX"); if (this.municionInf) activos.push("MUN ∞"); if (this.velocidad !== 1) activos.push(this.velocidad + "x");
+        ctx.textBaseline = "alphabetic";
+        if (activos.length && !this.abierto) { ctx.textAlign = "right"; ctx.font = "bold 12px monospace"; ctx.fillStyle = "#7dff9b"; ctx.fillText("DEV · " + activos.join(" · "), ANCHO - 12, 16); }
+        if (this.tAviso > 0) {
+            ctx.globalAlpha = Math.min(1, this.tAviso / 30); ctx.textAlign = "center"; ctx.font = "bold 15px monospace";
+            ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(ANCHO / 2 - 170, 396, 340, 24); ctx.fillStyle = "#7dff9b"; ctx.fillText("▶ " + this.aviso, ANCHO / 2, 413);
+            ctx.globalAlpha = 1; this.tAviso--;
+        }
+        if (!this.abierto) return;
+
+        const on = (b) => [b ? "ON" : "OFF", b ? "#7dff9b" : "#888"];
+        const filas = [
+            ["F6", "Modo dios", ...on(jug.dios)], ["Sh+F6", "Mostrar hitboxes", ...on(this.hitboxes)],
+            ["F7", "Oleada (Sh = -1)", String(j.oleada()), "#fff"], ["F8", "Oleada clave (Sh = atras)", String(SALTOS[this.iSalto]), "#fff"],
+            ["F9", "Reponer todo / revivir", "", "#fff"], ["Sh+F9", "Forzar 15 molotovs usadas", "", "#fff"],
+            ["F10", "Municion infinita", ...on(this.municionInf)], ["Sh+F10", "Velocidad del juego", this.velocidad + "x", "#fff"],
+            ["F11", "Enemigo (Sh = atras)", ENEMIGOS[this.iEnemigo][0], "#ffd54f"], ["F12", "Invocar enemigo", "", "#fff"], ["Sh+F12", "Eliminar a todos", "", "#fff"],
+        ];
+        const w = 350, x = ANCHO - w - 8, y = 24, h = 44 + filas.length * 18 + 30;
+        ctx.fillStyle = "rgba(4,12,8,0.88)"; ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = "#7dff9b"; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+        ctx.textAlign = "left"; ctx.font = "bold 13px monospace"; ctx.fillStyle = "#7dff9b"; ctx.fillText("MENU DE DESARROLLADOR  [F5 cerrar]", x + 10, y + 20);
+        ctx.font = "12px monospace";
+        filas.forEach(([tecla, nombre, valor, color], i) => {
+            const fy = y + 42 + i * 18;
+            ctx.fillStyle = "#9fe8b4"; ctx.fillText(tecla, x + 10, fy);
+            ctx.fillStyle = "#d8e8dc"; ctx.fillText(nombre, x + 70, fy);
+            ctx.fillStyle = color; ctx.textAlign = "right"; ctx.fillText(valor, x + w - 10, fy); ctx.textAlign = "left";
+        });
+        const s = j.stats(), sy = y + 42 + filas.length * 18 + 8;
+        ctx.fillStyle = "#6aa87c"; ctx.fillText("FPS " + this.fps + " · oleada " + j.oleada() + " · enemigos " + s.enemigos + " (+" + s.porAparecer + ")", x + 10, sy);
+        ctx.fillText("balas " + s.balas + " · particulas " + s.particulas + " · drops " + s.drops + " · molotovs usadas " + s.molotovs, x + 10, sy + 16);
+    }
+}
+
+// ==================== main.js ====================
+// main.js
+// El director de orquesta: oleadas, combate, drops, entrada del usuario y el bucle principal.
+const canvas = document.getElementById("lienzo");
+canvas.width = ANCHO; canvas.height = ALTO;
+const ctx = canvas.getContext("2d");
+
+const efectos = new Efectos();
+const balas = [];
+const jugador = new Jugador(efectos, balas);
+const fondo = new Fondo();
+const ambiente = new Ambiente();
+let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [];
+let molotovsUsadas = 0, parqueQuemado = false;   // contador OCULTO: 15 o mas al final de la oleada 30 = cinematica del parque quemado
+let oleada = OLEADA_INICIAL, porAparecer = 0, ultimoSpawn = 0, enDescanso = false, tDescanso = 0;
+let puntaje = 0, combo = 0, comboT = 0, tTienda = 0, tDrop = 0, transicion = 0, mousePresionado = false;
+let estado = "inicio";                         // inicio | jugando | pausa | muerto | ganado
+let record = 0;
+let cine = null;                               // cinematica activa (final del Mundo 2)
+try { record = Number(localStorage.getItem("recordZombies")) || 0; } catch (e) {}
+const guardarRecord = () => { try { localStorage.setItem("recordZombies", record); } catch (e) {} };
+
+// ---------- Oleadas ----------
+const intervalo = () => Math.max(600, 1500 - oleada * 15);      // salen mas rapido con el tiempo
+
+function iniciarOleada() {
+    enDescanso = false;
+    porAparecer = oleada <= 3 ? oleada + 1 : oleada <= 5 ? oleada * 2 : oleada === 6 ? 1
+                : oleada <= 9 ? oleada + 2 : oleada === 10 ? 4 : oleada + 2;
+    if (oleada >= 4 && jugador.armaSecundaria === "pistola") {
+        jugador.darArma("9mm"); efectos.texto(ANCHO / 2, 150, "¡PISTOLA 9MM!", "#b0bec5");
+    }
+    transicion = (oleada === 1 || oleada === 11 || oleada === 21 || oleada === 31) ? 120 : 0;     // pantalla negra al cambiar de Mundo
+    ultimoSpawn = performance.now() - intervalo() + (transicion ? 2500 : 500);
+}
+
+function reiniciar() {
+    jugador.reiniciar();
+    if (DEBUG) { jugador.darArma("m4"); jugador.darArma("escopeta"); jugador.darArma("9mm"); }
+    balas.length = 0; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
+    efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
+    oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
+    mousePresionado = false; estado = "jugando"; cine = null;
+    iniciarOleada();
+}
+
+// ---------- Tabla de drops: 60% cargador, 25% vida, 15% municion de escopeta ----------
+// Vida = botiquin (Mundo 1) o fruta (Mundo 2). La M4 (5%) SOLO puede salir en el Mundo 2.
+function tablaDrop() {
+    if (oleada > 20 && oleada <= 30 && Math.random() < 0.30) return "molotov";            // Mundo 3: 30% de los drops son molotovs
+    if (oleada > 10 && !jugador.tieneM4 && !drops.some((d) => d.tipo === "m4") && Math.random() < 0.05) return "m4";
+    const r = Math.random();
+    if (r < 0.60) return "cargador";
+    if (r < 0.85) {
+        if (oleada <= 10 || oleada > 20) return "botiquin";
+        const f = Math.random(); return f < 0.6 ? "manzana" : f < 0.9 ? "platano" : "sandia";
+    }
+    return jugador.tieneEscopeta ? "municion_escopeta" : "cargador";     // sin escopeta, la municion no sirve: cae cargador
+}
+
+// ---------- Combate ----------
+function matar(z) {
+    enemigos.splice(enemigos.indexOf(z), 1);
+    if (z.alMorir) z.alMorir(efectos);                           // ej: el globo del nino se lleva su brazo
+    combo++; comboT = 180;
+    puntaje += (z.esJefe ? 1000 : 100) * (1 + Math.floor(combo / 3) * 0.5);
+    if (puntaje > record) { record = puntaje; guardarRecord(); }
+    efectos.particula(z.cx, z.y + z.alto / 2, z.esJefe ? "#c2185b" : "#8b0000", 14, true);
+    efectos.mancha(z.cx, z.esJefe ? 26 : 16, z.esJefe ? "#a3144f" : "#6e0000");      // charco al morir
+    const x = Math.max(10, Math.min(ANCHO - 30, z.cx - 10));
+    if (Math.random() < 0.5) drops.push(new Drop(x, tablaDrop()));          // la mitad de los enemigos suelta algo
+    if (z.esJefe) drops.push(new Drop(Math.min(ANCHO - 30, x + 25), oleada <= 10 || oleada > 20 ? "botiquin" : "sandia"));   // los jefes siempre sueltan cura
+}
+
+function impacto(z, b) {
+    const cabeza = b.y < z.y + z.alto / 2;                      // disparo a la cabeza = doble dano
+    const dano = cabeza ? b.dano * (z.multCabeza ?? 2) : b.dano;
+    z.hp -= dano; z.empujar(Math.sign(b.vx));
+    if (z.alRecibir) z.alRecibir(efectos);                       // ej: al abuelito se le cae el baston
+    efectos.hitmarker(b.x, b.y, cabeza);                        // X de acierto
+    efectos.particula(b.x, b.y, z.esJefe ? "#c2185b" : "#8b0000", cabeza ? 9 : 6, true);   // gotas que manchan el suelo
+    efectos.texto(b.x, b.y, String(Math.ceil(dano)), cabeza ? "#ff0000" : "#fff");
+    if (z.hp <= 0) matar(z);
+}
+
+function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
+    if (jugador.congelado > 0) return;
+    const molotov = jugador.molotovs > 0;
+    if (!molotov && jugador.granadas <= 0) return;
+    if (molotov) { jugador.molotovs--; molotovsUsadas++; } else jugador.granadas--;
+    const x = jugador.centroX, y = jugador.y + jugador.alto / 2, a = Math.atan2(jugador.mira.y - y, jugador.mira.x - x);
+    const p = { x, y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12 - 5 };
+    if (molotov) molotovs.push({ ...p, rot: 0 }); else granadas.push({ ...p, t: 90 });
+}
+function encender(x) {                                       // la botella se rompe: nace un charco de fuego de 4 segundos
+    x = Math.max(30, Math.min(ANCHO - 30, x));
+    fuegos.push({ x, ancho: 10, t: 240, tick: 0 });
+    efectos.sacudir(0.8); efectos.luz(x, SUELO_Y - 20, 200, "255,140,50", 0.08);
+    efectos.particula(x, SUELO_Y - 10, "#9fd8ff", 8); efectos.particula(x, SUELO_Y - 10, "#ff7a1a", 14);
+}
+function lanzarFruta() {                                       // la Fruteria te "regala" fruta por la rendija
+    const r = Math.random();
+    frutas.push({ x: 500, y: 298, vx: (jugador.centroX - 500) / 60, vy: (SUELO_Y - 20 - 298 - 360) / 60, rot: 0, tipo: r < 0.45 ? "manzana" : r < 0.9 ? "platano" : "sandia" });
+    efectos.particula(500, 296, "#ffeb3b", 6); efectos.luz(500, 296, 90, "255,235,80", 0.1);
+}
+
+// ---------- Menu de desarrollador (F5) ----------
+function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
+    oleada = Math.max(1, Math.min(MAX_OLEADA, n));
+    cine = null; enemigos = []; balas.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];
+    jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
+    if (jugador.muerto) jugador.hp = jugador.hpMax;
+    if (estado === "muerto" || estado === "ganado") estado = "jugando";
+    iniciarOleada();
+}
+function reponer() {                                         // vida, municion, granadas, adrenalina y TODAS las armas
+    jugador.hp = jugador.hpMax; jugador.segundoAireUsado = false; jugador.adrenalina = 100; jugador.granadas = 9; jugador.molotovs = 9; jugador.congelado = 0;
+    jugador.darArma("escopeta"); jugador.darArma("m4"); jugador.darArma("9mm");
+    jugador.municion.pistola = 10; jugador.cargadores = 9;
+    if (estado === "muerto") estado = "jugando";
+}
+function invocar(tipo) {                                     // el enemigo aparece por el lado mas lejano al jugador
+    const x = jugador.x < ANCHO / 2 ? ANCHO + 70 : -70;
+    const crear = { zombie: () => new Zombi(x, oleada), corredor: () => new Zombi(x, oleada, true), rosa: () => new JefeRosa(x, oleada),
+        musculoso: () => new JefeMusculoso(x, oleada), diederzeit: () => new Diederzeit(x, oleada), nino: () => new NinoPoseido(x, oleada), abuelo: () => new Abuelo(x, oleada) };
+    enemigos.push(crear[tipo]());
+}
+function matarTodos() { enemigos = []; porAparecer = 0; }    // en la oleada 20 esto dispara la cinematica
+const dev = new DevMenu({
+    jugador, oleada: () => oleada, irAOleada, reponer, invocar, matarTodos, forzarMolotovs: () => { molotovsUsadas = 15; },
+    stats: () => ({ enemigos: enemigos.length, porAparecer, balas: balas.length, particulas: efectos.particulas.length, drops: drops.length, molotovs: molotovsUsadas }),
+});
+
+// ---------- Cinematica del final del Mundo 2 ----------
+function iniciarCinematica() {
+    enemigos = []; balas.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    cine = new CinematicaM2(jugador, efectos);
+}
+function iniciarFinParque() {                                // vencer a Diederzeit: con 15+ molotovs usadas el parque se quema
+    enemigos = []; balas.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    cine = molotovsUsadas >= 15 ? new CinematicaQuemado(jugador, efectos) : new TransicionMundo(jugador, efectos, "MUNDO 4", "EN CONSTRUCCIÓN");
+}
+function finCinematica() {                                   // cada cinematica dice con que oleada sigue el juego
+    const sig = cine.sigOleada; if (cine.quemado) parqueQuemado = true;
+    cine = null; enemigos = []; molotovs = []; fuegos = []; efectos.limpiar();
+    oleada = sig; jugador.x = 80; jugador.paso = 0;
+    Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
+    iniciarOleada(); jugador.granadas++;
+}
+
+// ---------- Entrada ----------
+document.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (/^f(5|6|7|8|9|1[0-2])$/.test(k)) { e.preventDefault(); if (estado !== "inicio") dev.tecla(e); return; }   // F5-F12: menu de desarrollador
+    if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k)) e.preventDefault();
+    if (estado === "inicio") { if (k === "enter") reiniciar(); return; }
+    if (estado === "muerto" || estado === "ganado") { if (k === "r" || k === " ") reiniciar(); return; }
+    if (k === "p") { estado = estado === "pausa" ? "jugando" : "pausa"; return; }
+    if (estado !== "jugando" || cine) return;
+
+    if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = true;
+    if (k === "arrowright" || k === "d") jugador.entrada.derecha = true;
+    if (k === "arrowdown" || k === "s") jugador.entrada.abajo = true;
+    if (k === "arrowup" || k === "w" || k === " ") jugador.saltar();
+    if (e.repeat) return;
+    if (k === "r") jugador.recargar();
+    if (k === "shift") jugador.dash();
+    if (k === "f") jugador.activarBulletTime();
+    if (k === "e") lanzarGranada();
+    if (k === "1" || k === "2" || k === "3") jugador.cambiarArma(Number(k), oleada > 10);
+});
+document.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = false;
+    if (k === "arrowright" || k === "d") jugador.entrada.derecha = false;
+    if (k === "arrowdown" || k === "s") jugador.entrada.abajo = false;
+});
+canvas.addEventListener("mousemove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    jugador.mira.x = (e.clientX - r.left) * (canvas.width / r.width);
+    jugador.mira.y = (e.clientY - r.top) * (canvas.height / r.height);
+});
+canvas.addEventListener("mousedown", () => {
+    if (estado === "inicio" || estado === "muerto" || estado === "ganado") { reiniciar(); return; }
+    if (estado === "pausa") { estado = "jugando"; return; }
+    if (cine) return;
+    mousePresionado = true; jugador.disparar();
+});
+document.addEventListener("mouseup", () => { mousePresionado = false; });
+canvas.addEventListener("mouseleave", () => { mousePresionado = false; });
+window.addEventListener("blur", () => {                          // si cambias de pestana, pausa y suelta las teclas
+    if (estado === "jugando" && !cine) estado = "pausa";
+    mousePresionado = false; Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
+});
+
+// ---------- Actualizar ----------
+function actualizar() {
+    const ft = estado === "jugando" ? jugador.factorTiempo : 1;
+    efectos.actualizar(ft); ambiente.actualizar(ft, oleada);
+    if (estado !== "jugando") return;
+    if (cine) { cine.actualizar(); if (cine.terminada) finCinematica(); return; }
+    const ahora = performance.now(), j = jugador;
+    if (dev.municionInf) { j.municion.pistola = 10; j.municion.escopeta = 10; j.municion.m4 = 30; j.cargadores = 9; }
+    j.actualizar();
+    if (mousePresionado) j.disparar();
+    const f = j.factorTiempo, c = { jugador: j, efectos, f, ahora };
+    if (comboT > 0 && --comboT <= 0) combo = 0;
+    if (transicion > 0) transicion--;
+
+    // Oleadas
+    if (enDescanso) {
+        if (ahora - tDescanso > 3000) {
+            oleada++;
+            if (oleada > MAX_OLEADA) estado = "ganado"; else { iniciarOleada(); j.granadas++; }
+        }
+    } else if (porAparecer > 0) {
+        if (ahora - ultimoSpawn > intervalo()) {
+            enemigos.push(crearEnemigo(oleada, porAparecer, oleada === 10 ? porAparecer % 2 === 0 : Math.random() < 0.5));
+            porAparecer--; ultimoSpawn = ahora;
+        }
+    } else if (enemigos.length === 0) { if (oleada === 20) { iniciarCinematica(); return; }
+        if (oleada === 30) { iniciarFinParque(); return; } enDescanso = true; tDescanso = ahora; }
+
+    // Fruteria (Mundo 2): lanza una fruta cada ~5 s
+    if (oleada > 10 && oleada <= 20 && !enDescanso && transicion <= 0 && ++tTienda > 300) { tTienda = 0; lanzarFruta(); }
+    for (let i = frutas.length - 1; i >= 0; i--) {
+        const fr = frutas[i];
+        fr.x += fr.vx * f; fr.y += fr.vy * f; fr.vy += 0.2 * f; fr.rot += 0.15 * f;
+        if (fr.y >= SUELO_Y - 20) {                              // al caer, se vuelve un drop que puedes comer
+            drops.push(new Drop(Math.max(10, Math.min(ANCHO - 30, fr.x - 10)), fr.tipo));
+            efectos.particula(fr.x, SUELO_Y - 5, "#ddd", 4); frutas.splice(i, 1);
+        }
+    }
+
+    // Drops aleatorios cada 8 s
+    if (ahora - tDrop > 8000 && !enDescanso) {
+        tDrop = ahora;
+        const rx = Math.random() * 800 + 50;
+        if (oleada % 3 === 0 && !j.tieneEscopeta && !drops.some((d) => d.tipo === "escopeta") && Math.random() < 0.10) drops.push(new Drop(rx, "escopeta"));
+        else { const tipo = tablaDrop(); drops.push(new Drop(rx, tipo)); if (tipo === "m4") efectos.texto(ANCHO / 2, 150, "¡RIFLE M4 DETECTADO!", "#00e5ff"); }
+    }
+    for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        if (d.restante(ahora) <= 0) drops.splice(i, 1);
+        else if (j.agachado && d.toca(j) && recoger(d, j, efectos)) drops.splice(i, 1);
+    }
+
+    // Enemigos
+    const lento = j.congelado > 0 ? { ...c, f: f * 0.35 } : c;      // tiempo detenido: los monstruos se mueven lento
+    for (const z of [...enemigos]) z.actualizar(z.tipo === "diederzeit" ? c : lento);
+
+    // Balas
+    for (let i = balas.length - 1; i >= 0; i--) {
+        const b = balas[i];
+        b.actualizar(f);
+        if (!b.viva) { balas.splice(i, 1); continue; }
+        for (let k = enemigos.length - 1; k >= 0; k--) {
+            const z = enemigos[k];
+            if (b.x > z.x && b.x < z.x + z.ancho && b.y > z.y && b.y < z.y + z.alto) { impacto(z, b); balas.splice(i, 1); break; }
+        }
+    }
+
+    // Granadas: rebotan, explotan al tocar un enemigo o a los 1.5 s
+    for (let i = granadas.length - 1; i >= 0; i--) {
+        const g = granadas[i];
+        g.x += g.vx * f; g.y += g.vy * f; g.vy += 0.5; g.t -= f;
+        if (g.y > SUELO_Y - 10) { g.y = SUELO_Y - 10; g.vy *= -0.5; g.vx *= 0.8; }
+        if (enemigos.some((z) => g.x > z.x && g.x < z.x + z.ancho && g.y > z.y && g.y < z.y + z.alto)) g.t = 0;
+        if (g.t <= 0) {
+            efectos.sacudir(2); efectos.luz(g.x, g.y, 260, "255,140,60", 0.06); efectos.particula(g.x, g.y, "#ff5722", 30); efectos.particula(g.x, g.y, "#ffeb3b", 20);
+            for (const z of [...enemigos]) {
+                if (Math.hypot(z.cx - g.x, z.y + z.alto / 2 - g.y) < 120) {
+                    z.hp -= 150; efectos.texto(z.cx, z.y, "150", "#ff5722"); if (z.hp <= 0) matar(z);
+                }
+            }
+            granadas.splice(i, 1);
+        }
+    }
+
+    for (let i = molotovs.length - 1; i >= 0; i--) {             // molotovs en el aire: se rompen al tocar el suelo o a un enemigo
+        const m = molotovs[i]; m.x += m.vx * f; m.y += m.vy * f; m.vy += 0.5 * f; m.rot += 0.3 * f;
+        const choca = enemigos.some((z) => m.x > z.x && m.x < z.x + z.ancho && m.y > z.y && m.y < z.y + z.alto);
+        if (m.y >= SUELO_Y - 8 || choca || m.x < -30 || m.x > ANCHO + 30) { encender(m.x); molotovs.splice(i, 1); }
+    }
+    for (let i = fuegos.length - 1; i >= 0; i--) {               // charcos de fuego: crecen, queman 4 s y se apagan
+        const fu = fuegos[i]; fu.t -= f;
+        fu.ancho = fu.t < 30 ? 90 * fu.t / 30 : Math.min(90, fu.ancho + 4 * f);
+        if (Math.random() < 0.35) efectos.particula(fu.x + (Math.random() - 0.5) * fu.ancho, SUELO_Y - 8, "#ff7a1a", 1);
+        fu.tick -= f;
+        if (fu.tick <= 0) {                                      // cada 15 frames quema a los enemigos que pisan el fuego
+            fu.tick = 15;
+            for (const z of [...enemigos]) if (z.x < fu.x + fu.ancho / 2 && z.x + z.ancho > fu.x - fu.ancho / 2 && z.y + z.alto > SUELO_Y - 30) {
+                z.hp -= 12; efectos.particula(z.cx, z.y + z.alto / 2, "#ff7a1a", 3); efectos.texto(z.cx, z.y, "12", "#ff9a3a");
+                if (z.hp <= 0) matar(z);
+            }
+        }
+        if (fu.t <= 0) fuegos.splice(i, 1);
+    }
+    if (j.muerto) { estado = "muerto"; mousePresionado = false; }
+}
+
+// ---------- Dibujo ----------
+function marcador() {
+    ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "bold 20px Arial";
+    if (enDescanso) {
+        ctx.fillStyle = "#57e389"; ctx.fillText("¡OLEADA " + oleada + " COMPLETADA!", ANCHO / 2, 40);
+        ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText("Preparando oleada " + (oleada + 1) + "...", ANCHO / 2, 65);
+    } else ctx.fillText("OLEADA " + oleada + " / " + MAX_OLEADA, ANCHO / 2, 30);
+    ctx.fillStyle = "#ffd700"; ctx.font = "bold 18px Arial";
+    ctx.fillText("PUNTOS: " + Math.floor(puntaje) + " | RÉCORD: " + Math.floor(record), ANCHO / 2, enDescanso ? 90 : 55);
+    if (combo >= 3) { ctx.fillStyle = "#ffea00"; ctx.font = "bold 22px Arial"; ctx.fillText("COMBO X" + (1 + Math.floor(combo / 3) * 0.5).toFixed(1), ANCHO / 2, enDescanso ? 115 : 85); }
+    ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "12px Arial";
+    ctx.fillText("Granadas [E]: " + jugador.granadas, 20, 106);
+    if (jugador.molotovs > 0 || (oleada > 20 && oleada <= 30)) { ctx.fillStyle = "#ffb74d"; ctx.fillText("Molotovs [E]: " + jugador.molotovs, 20, 122); ctx.fillStyle = "#fff"; }
+    const boss = enemigos.find((z) => z.tipo === "diederzeit");                 // nombre y vida de DIEDERZEIT
+    if (boss) {
+        ctx.textAlign = "center"; ctx.fillStyle = "#cfefff"; ctx.font = "bold 15px Arial"; ctx.fillText("DIEDERZEIT · El Silencio del Tiempo", ANCHO / 2, 108);
+        barra(ctx, ANCHO / 2 - 150, 116, 300, 10, boss.hp, boss.maxHp, "#4df3ff");
+    }
+}
+
+function panel(titulo, color, lineas) {
+    ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.fillStyle = color; ctx.font = "bold 50px Arial"; ctx.fillText(titulo, ANCHO / 2, ALTO / 2 - 40);
+    ctx.fillStyle = "#fff";
+    lineas.forEach((t, i) => { ctx.font = i === 0 ? "24px Arial" : "16px Arial"; ctx.fillText(t, ANCHO / 2, ALTO / 2 + i * 34); });
+}
+
+function dibujar() {
+    const ahora = performance.now();
+    if (cine) {                                                  // durante la cinematica solo se ve la escena
+        ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
+        if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
+        dev.dibujar(ctx);
+        return;
+    }
+    ctx.save();
+    efectos.aplicarSacudida(ctx);
+    fondo.dibujar(ctx, oleada, jugador.mira.x, jugador.mira.y, jugador.centroX, ahora);
+    ambiente.quemado = parqueQuemado;
+    if (parqueQuemado && oleada > 30) { ctx.fillStyle = "rgba(220,50,0,0.16)"; ctx.fillRect(0, 0, ANCHO, ALTO); }   // el parque quemado queda teñido de rojo
+    ambiente.dibujar(ctx, oleada, "fondo");                      // niebla venenosa (Mundo 2)
+    efectos.dibujarSuelo(ctx);                                   // manchas de sangre
+
+    for (const fr of frutas) { ctx.save(); ctx.translate(fr.x, fr.y); ctx.rotate(fr.rot); Drop.icono(ctx, fr.tipo, -10, -10); ctx.restore(); }
+    for (const g of granadas) {
+        ctx.fillStyle = "#2e7d32"; ctx.beginPath(); ctx.arc(g.x, g.y, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#111"; ctx.fillRect(g.x - 2, g.y - 12, 4, 5);
+        if (Math.floor(ahora / 100) % 2 === 0) { ctx.fillStyle = "#f00"; ctx.beginPath(); ctx.arc(g.x, g.y - 12, 2, 0, Math.PI * 2); ctx.fill(); }
+    }
+    for (const d of drops) d.dibujar(ctx, ahora, !jugador.agachado && d.toca(jugador), oleada > 20);
+    for (const fu of fuegos) {                                   // charcos de fuego de las molotovs
+        const w = fu.ancho, a = Math.min(1, fu.t / 30);
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        const gl = ctx.createRadialGradient(fu.x, SUELO_Y - 14, 2, fu.x, SUELO_Y - 14, w * 1.1 + 20); gl.addColorStop(0, "rgba(255,140,40," + 0.5 * a + ")"); gl.addColorStop(1, "rgba(255,90,0,0)");
+        ctx.fillStyle = gl; ctx.fillRect(fu.x - w * 1.2 - 20, SUELO_Y - w - 30, w * 2.4 + 40, w + 40); ctx.restore();
+        for (let k = 0; k < 7; k++) llama(ctx, fu.x - w / 2 + (k + 0.5) * w / 7, SUELO_Y + 1, 9, (16 + 24 * Math.abs(Math.sin(ahora * 0.012 + k * 1.7 + fu.x))) * a);
+    }
+    for (const m of molotovs) {                                  // botella girando con el trapo encendido
+        ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.rot);
+        ctx.fillStyle = "#3f7a45"; ctx.fillRect(-3, -2, 7, 10); ctx.fillRect(-1.5, -6, 4, 5); ctx.fillStyle = "#d9c9a0"; ctx.fillRect(-1.5, -8, 4, 3);
+        llama(ctx, 0.5, -8, 3, 9); ctx.restore();
+    }
+    for (const b of balas) b.dibujar(ctx);
+    for (const z of enemigos) {
+        z.dibujar(ctx);
+        barra(ctx, z.x, z.y - 15, z.ancho, 6, z.hp, z.maxHp, z.tipo === "jefe" ? "#ff66b2" : z.tipo === "jefe_musculoso" ? "#ff0000" : z.tipo === "diederzeit" ? "#4df3ff" : "#ff4d4d");
+    }
+    if (combo >= 3) {                                            // aura dorada del combo
+        ctx.globalAlpha = 0.3 + 0.2 * Math.sin(ahora * 0.01); ctx.fillStyle = "#ffd700";
+        ctx.beginPath(); ctx.ellipse(jugador.centroX, jugador.y + jugador.alto / 2, 30, 40, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    jugador.dibujar(ctx);
+    efectos.dibujarLuces(ctx);                                   // destellos que iluminan a enemigos y entorno
+    efectos.dibujar(ctx);
+    ambiente.dibujar(ctx, oleada, "frente");
+    if (dev.hitboxes) dev.dibujarHitboxes(ctx, jugador, enemigos, drops);                     // cenizas / esporas
+    ctx.restore();
+
+    // Destello rojo al recibir dano + latido cuando queda poca vida
+    const peligro = jugador.hp < 50 && !jugador.muerto ? 0.15 + 0.1 * Math.sin(ahora * 0.008) : 0;
+    const rojo = Math.max(efectos.flash * 0.5, peligro);
+    if (rojo > 0) {
+        const v = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 200, ANCHO / 2, ALTO / 2, 560);
+        v.addColorStop(0, "rgba(255,0,0,0)"); v.addColorStop(1, "rgba(255,0,0," + rojo + ")");
+        ctx.fillStyle = v; ctx.fillRect(0, 0, ANCHO, ALTO);
+    }
+    efectos.dibujarSangrePantalla(ctx);                          // sangre en los bordes tras un golpe fuerte
+    dibujarBulletTime(ctx, jugador);
+    dibujarHUD(ctx, jugador);
+    dibujarArmas(ctx, jugador, oleada > 10);
+    dibujarCongelado(ctx, jugador);                              // pantalla azul si Diederzeit detiene tu tiempo                     // panel de armas (abajo a la derecha)
+    marcador();
+    dibujarMira(ctx, jugador);
+
+    if (transicion > 0) {                                        // pantalla negra de cambio de Mundo
+        ctx.fillStyle = "rgba(0,0,0," + (transicion / 120) + ")"; ctx.fillRect(0, 0, ANCHO, ALTO);
+        ctx.globalAlpha = Math.min(1, transicion / 40); ctx.textAlign = "center";
+        ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText(oleada > 30 ? "MUNDO 4" : oleada > 20 ? "MUNDO 3: EL PARQUE" : oleada > 10 ? "MUNDO 2" : "MUNDO 1", ANCHO / 2, ALTO / 2);
+        ctx.fillStyle = oleada > 10 ? "#ff3333" : "#9fb3c8"; ctx.font = "20px Arial";
+        if (oleada > 30) ctx.fillText("EN CONSTRUCCIÓN", ANCHO / 2, ALTO / 2 + 35);
+        else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
+        ctx.globalAlpha = 1;
+    }
+    if (estado === "inicio") panel("THE MONSTERS", "#ff4d4d", ["Haz clic para empezar", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+        "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
+    else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
+    else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
+    else if (estado === "ganado") panel("¡HAS SOBREVIVIDO!", "#57e389", ["Puntaje final: " + Math.floor(puntaje), "Clic o 'R' para jugar de nuevo"]);
+    dev.dibujar(ctx);
+}
+
+let acum = 0;
+function bucle() {
+    acum += dev.velocidad;                                   // velocidad del juego (menu dev): 0.5x salta frames, 2x/3x actualiza varias veces
+    while (acum >= 1) { actualizar(); acum -= 1; }
+    dibujar(); requestAnimationFrame(bucle);
+}
+bucle();
+
+    </script>
+</body>
+</html>
