@@ -2185,6 +2185,163 @@ function crearEnemigo(oleada, restantes, izquierda) {
     return new Zombi(x, oleada, oleada >= 8 && Math.random() < 0.15);
 }
 
+// ==================== Helicoptero.js ====================
+// Helicoptero militar ALIADO (oleada 45). Entra volando desde la izquierda, se queda sobre el jugador y dispara
+// a los enemigos desde arriba: rafagas de balas (reusan el array 'balas' y la clase Bala) y salvas de cohetes (array 'cohetes').
+// TODOS los numeros de balanceo estan aqui arriba (60 frames = 1 segundo).
+const HELI = {
+    altura: 130,            // y del centro del helicoptero mientras patrulla
+    entradaX: 220,          // hasta que x avanza al entrar por la izquierda
+    velocidad: 4.5,
+    alcance: 420,           // distancia horizontal maxima a la que dispara
+    rafaga: { balas: 10, intervalo: 3, pausa: 55, dano: 10, velocidad: 22, dispersion: 0.06 },
+    cohete: { salva: 2, intervalo: 12, pausa: 240, dano: 160, radio: 90 },
+};
+ESTILOS.heli = { grosor: 3, colores: ["#ffffff", "#7dff6b", "rgba(80,255,60,0)"] };      // estela verde para distinguir sus balas de las tuyas
+const ARMA_HELI = { velocidad: HELI.rafaga.velocidad, dano: HELI.rafaga.dano, tipoBala: "heli" };   // "arma" falsa que lee Bala
+
+// Cohete: acelera en linea recta; explota al tocar un enemigo o el suelo (la explosion de area la hace explotarCohete() en main.js)
+class Cohete {
+    constructor(x, y, ang) { this.x = x; this.y = y; this.ang = ang; this.v = 4; this.estado = "vuela"; this.estela = []; }   // vuela | explota | fuera
+    actualizar(f, enemigos) {
+        this.estela.push({ x: this.x, y: this.y }); if (this.estela.length > 14) this.estela.shift();
+        this.v = Math.min(14, this.v + 0.3 * f);
+        this.x += Math.cos(this.ang) * this.v * f; this.y += Math.sin(this.ang) * this.v * f;
+        if (this.y >= SUELO_Y - 12) { this.y = SUELO_Y - 12; this.estado = "explota"; }
+        else if (enemigos.some((z) => this.x > z.x && this.x < z.x + z.ancho && this.y > z.y && this.y < z.y + z.alto)) this.estado = "explota";
+        else if (this.x < -80 || this.x > ANCHO + 80 || this.y < -100) this.estado = "fuera";
+    }
+    dibujar(ctx) {
+        for (let i = 0; i < this.estela.length; i++) {                                   // estela de humo
+            const p = this.estela[i], k = (i + 1) / this.estela.length;
+            ctx.fillStyle = "rgba(190,190,195," + 0.28 * k + ")"; ctx.beginPath(); ctx.arc(p.x, p.y, 2 + 4 * (1 - k), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.ang);
+        ctx.fillStyle = "#ffb21f"; poli(ctx, [[-7, -2.5], [-19 - Math.random() * 7, 0], [-7, 2.5]]); ctx.fill();   // llama del motor
+        ctx.fillStyle = "#5b6068"; poli(ctx, [[-8, -2.5], [-11, -6], [-4, -2.5]]); ctx.fill(); poli(ctx, [[-8, 2.5], [-11, 6], [-4, 2.5]]); ctx.fill();   // aletas
+        ctx.fillStyle = "#c9ccd1"; ctx.fillRect(-8, -2.5, 16, 5);
+        ctx.fillStyle = "#d32f2f"; poli(ctx, [[8, -2.5], [13, 0], [8, 2.5]]); ctx.fill();
+        ctx.restore();
+        ctx.save(); ctx.globalCompositeOperation = "lighter";                           // resplandor
+        const g = ctx.createRadialGradient(this.x, this.y, 1, this.x, this.y, 28); g.addColorStop(0, "rgba(255,170,70,0.45)"); g.addColorStop(1, "rgba(255,90,0,0)");
+        ctx.fillStyle = g; ctx.fillRect(this.x - 28, this.y - 28, 56, 56); ctx.restore();
+    }
+}
+
+// Estados: entrando (vuela desde la izquierda) -> patrulla (te sigue y dispara) -> saliendo (al acabar la oleada se va)
+class Helicoptero {
+    constructor() {
+        this.x = -170; this.y = HELI.altura; this.vx = 0; this.dir = 1; this.estado = "entrando"; this.fuera = false;
+        this.obj = null; this.objCohete = null;                  // objetivo de las balas / de los cohetes
+        this.rafaga = 0; this.tRafaga = 0; this.cdRafaga = 60;   // balas pendientes de la rafaga, temporizador entre balas, espera entre rafagas
+        this.salva = 0; this.tSalva = 0; this.cdCohete = 120;    // idem para los cohetes
+        this.flash = 0;
+    }
+    salir() { this.estado = "saliendo"; this.dir = 1; this.rafaga = 0; this.salva = 0; this.obj = null; }
+    get gx() { return this.x + this.dir * 46; }                  // boca de la ametralladora
+    get gy() { return this.y + 14; }
+
+    // c = { jugador, efectos, f, enemigos, balas, cohetes }
+    actualizar(c) {
+        const j = c.jugador, f = c.f, ahora = performance.now();
+        if (this.flash > 0) this.flash -= f;
+        if (this.estado === "entrando") {
+            this.vx = HELI.velocidad; this.x += this.vx * f; this.dir = 1;
+            if (this.x >= HELI.entradaX) this.estado = "patrulla";
+            return;
+        }
+        if (this.estado === "saliendo") {
+            this.vx = HELI.velocidad; this.x += this.vx * f; this.y -= 1.4 * f;
+            if (this.x > ANCHO + 180) this.fuera = true;
+            return;
+        }
+        // --- patrulla: objetivo = el enemigo en pantalla mas cercano a TI (la mayor amenaza) ---
+        let best = null, bd = 1e9;
+        for (const z of c.enemigos) { if (z.cx < 10 || z.cx > ANCHO - 10) continue; const d = Math.abs(z.cx - j.centroX); if (d < bd) { bd = d; best = z; } }
+        this.obj = best;
+        const tx = best ? j.centroX + Math.max(-300, Math.min(300, (best.cx - j.centroX) * 0.6)) : j.centroX;     // se coloca entre ti y el objetivo
+        this.vx = Math.max(-HELI.velocidad, Math.min(HELI.velocidad, (tx - this.x) * 0.04));
+        this.x = Math.max(40, Math.min(ANCHO - 40, this.x + this.vx * f));
+        this.y = HELI.altura + Math.sin(ahora * 0.003) * 4;
+        if (best && Math.abs(best.cx - this.x) > 40) this.dir = best.cx > this.x ? 1 : -1;
+        else if (!best && Math.abs(this.vx) > 1) this.dir = this.vx > 0 ? 1 : -1;
+        const enRango = best && Math.abs(best.cx - this.x) < HELI.alcance, R = HELI.rafaga, K = HELI.cohete;
+
+        if (this.rafaga > 0) {                                   // rafaga de balas
+            this.tRafaga -= f;
+            if (this.tRafaga <= 0) {
+                this.rafaga--; this.tRafaga = R.intervalo; this.flash = 2;
+                if (this.obj) {
+                    const a = Math.atan2(this.obj.y + this.obj.alto / 2 - this.gy, this.obj.cx - this.gx) + (Math.random() - 0.5) * R.dispersion * 2;
+                    c.balas.push(new Bala(this.gx, this.gy, a, ARMA_HELI));
+                    c.efectos.casquillo(this.x, this.y + 20, -this.dir, false);
+                }
+                if (this.rafaga === 0) this.cdRafaga = R.pausa;
+            }
+        } else if ((this.cdRafaga -= f) <= 0 && enRango) { this.rafaga = R.balas; this.tRafaga = 0; }
+
+        if (this.salva > 0) {                                    // salva de cohetes (al enemigo con mas vida: los jefes)
+            this.tSalva -= f;
+            if (this.tSalva <= 0) {
+                this.salva--; this.tSalva = K.intervalo;
+                const o = c.enemigos.includes(this.objCohete) ? this.objCohete : this.obj;
+                if (o) {
+                    const px = this.x + this.dir * 8, py = this.y + 18;
+                    c.cohetes.push(new Cohete(px, py, Math.atan2(o.y + o.alto / 2 - py, o.cx - px)));
+                    c.efectos.humo(px, py); this.flash = 3;
+                }
+                if (this.salva === 0) this.cdCohete = K.pausa;
+            }
+        } else if ((this.cdCohete -= f) <= 0 && enRango) {
+            this.salva = K.salva; this.tSalva = 0; let t = null;
+            for (const z of c.enemigos) if (z.cx > 10 && z.cx < ANCHO - 10 && (!t || z.hp > t.hp)) t = z;
+            this.objCohete = t;
+        }
+    }
+
+    dibujar(ctx) {
+        const t = performance.now(), d = this.dir;
+        sombraSuave(ctx, this.x, SUELO_Y - 1, 52, 7, Math.max(0.12, 0.4 - (SUELO_Y - this.y) / 1500));          // sombra en el suelo
+        if (this.obj && this.estado === "patrulla") {                                                         // foco de busqueda hacia el objetivo
+            const ox = this.obj.cx, oy = this.obj.y + this.obj.alto / 2, sx = this.x + d * 20, sy = this.y + 26, a = Math.atan2(oy - sy, ox - sx), nx = -Math.sin(a) * 16, ny = Math.cos(a) * 16;
+            ctx.save(); ctx.globalCompositeOperation = "lighter";
+            const g = ctx.createLinearGradient(sx, sy, ox, oy); g.addColorStop(0, "rgba(215,235,255,0.22)"); g.addColorStop(1, "rgba(215,235,255,0.05)");
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ox + nx, oy + ny); ctx.lineTo(ox - nx, oy - ny); ctx.fill(); ctx.restore();
+        }
+        ctx.save(); ctx.translate(this.x, this.y); ctx.scale(d, 1);
+        ctx.rotate(Math.max(-0.12, Math.min(0.2, this.vx * d * 0.03)));                                       // inclina el morro al avanzar
+
+        ctx.fillStyle = gv(ctx, 0, -12, 0, 6, "#56632a", "#2a3213"); poli(ctx, [[-30, -9], [-92, -13], [-92, -6], [-30, 7]]); ctx.fill();   // cola
+        ctx.fillStyle = "#3d4720"; poli(ctx, [[-84, -12], [-98, -32], [-90, -32], [-76, -11]]); ctx.fill();                                // aleta
+        const rt = Math.sin(t * 0.08) * 11; ctx.strokeStyle = "rgba(25,28,18,0.85)"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-94, -22 - rt); ctx.lineTo(-94, -22 + rt); ctx.stroke();   // rotor de cola
+        ctx.strokeStyle = "#1c1e16"; ctx.lineWidth = 3; ctx.lineCap = "round";                                                              // patines
+        ctx.beginPath(); ctx.moveTo(-34, 30); ctx.lineTo(38, 30); ctx.quadraticCurveTo(48, 30, 52, 24); ctx.moveTo(-14, 18); ctx.lineTo(-16, 30); ctx.moveTo(20, 18); ctx.lineTo(22, 30); ctx.stroke(); ctx.lineCap = "butt";
+        ctx.fillStyle = gv(ctx, 0, -22, 0, 22, "#7a8a35", "#2c3412"); ctx.beginPath(); ctx.ellipse(0, 0, 46, 22, 0, 0, Math.PI * 2); ctx.fill();   // fuselaje
+        ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.ellipse(0, 8, 44, 12, 0, 0, Math.PI); ctx.fill();
+        ctx.fillStyle = gv(ctx, 0, -16, 0, 7, "#a8dcff", "#2a5f8a"); poli(ctx, [[10, -16], [34, -15], [49, -1], [46, 7], [10, 7]]); ctx.fill();   // cabina
+        ctx.fillStyle = "rgba(255,255,255,0.35)"; poli(ctx, [[14, -14], [30, -13], [26, -9], [14, -9]]); ctx.fill();
+        ctx.strokeStyle = "#1c2010"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(26, -15); ctx.lineTo(28, 7); ctx.stroke();
+        ctx.fillStyle = "#e8e8e0"; ctx.beginPath();                                                                                         // estrella aliada
+        for (let i = 0; i < 10; i++) { const r = i % 2 ? 2.4 : 6, a = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(-14 + Math.cos(a) * r, 4 + Math.sin(a) * r); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#3a3d30"; ctx.fillRect(-8, 16, 26, 6); ctx.fillStyle = "#15170f"; ctx.fillRect(16, 16, 3, 6);                      // lanzacohetes
+        const dxm = this.obj ? this.obj.cx - this.gx : d * 100, dym = this.obj ? this.obj.y + this.obj.alto / 2 - this.gy : 100;
+        ctx.save(); ctx.translate(46, 14); ctx.rotate(Math.max(0.25, Math.min(2.2, Math.atan2(dym, dxm * d))));                             // ametralladora que apunta
+        ctx.fillStyle = "#2a2d24"; ctx.fillRect(-4, -4, 10, 8); ctx.fillStyle = "#111"; ctx.fillRect(6, -2.5, 20, 5); ctx.fillStyle = "#555"; ctx.fillRect(6, -0.5, 20, 1);
+        if (this.flash > 0) { ctx.fillStyle = "#ffeb3b"; ctx.beginPath(); ctx.arc(30, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(30, 0, 4, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+        ctx.fillStyle = "#1c1e16"; ctx.fillRect(-5, -34, 10, 14);                                                                           // mastil
+        ctx.fillStyle = "rgba(200,210,190,0.13)"; ctx.beginPath(); ctx.ellipse(0, -35, 88, 5, 0, 0, Math.PI * 2); ctx.fill();            // disco borroso del rotor
+        ctx.strokeStyle = "rgba(20,22,15,0.9)"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+        for (const o of [0, Math.PI / 2]) { const L = Math.cos(t * 0.05 + o) * 86; ctx.beginPath(); ctx.moveTo(-L, -35); ctx.lineTo(L, -35); ctx.stroke(); }   // aspas girando
+        ctx.lineCap = "butt"; ctx.fillStyle = "#2a2d20"; ctx.beginPath(); ctx.arc(0, -35, 4, 0, Math.PI * 2); ctx.fill();
+        if (Math.floor(t / 450) % 2) { ctx.fillStyle = "#ff2a2a"; ctx.beginPath(); ctx.arc(-97, -33, 2.2, 0, Math.PI * 2); ctx.fill(); }   // luz de posicion
+        ctx.restore();
+    }
+}
+const cohetes = [];      // cohetes del helicoptero aliado
+let heli = null;         // helicoptero aliado (oleada 45)
+
 // ==================== Drops.js ====================
 // Drops.js
 // Objetos que quedan en el suelo: botiquines (Mundo 1), frutas (Mundo 2), municion y armas.
@@ -2643,17 +2800,20 @@ function iniciarOleada() {
     enDescanso = false;
     porAparecer = oleada <= 3 ? oleada + 1 : oleada <= 5 ? oleada * 2 : oleada === 6 ? 1
                 : oleada <= 9 ? oleada + 2 : oleada === 10 ? 4 : oleada + 2;
+    if (oleada >= 40 && oleada <= 44) porAparecer = 11 + (oleada - 40);   // oleadas 40-44: menos monstruos (11, 12, 13, 14, 15)
+    else if (oleada === 45) porAparecer = 30;                              // oleada 45: el doble que la 44
     if (oleada >= 4 && jugador.armaSecundaria === "pistola") {
         jugador.darArma("9mm"); efectos.texto(ANCHO / 2, 150, "¡PISTOLA 9MM!", "#b0bec5");
     }
     transicion = (oleada === 1 || oleada === 11 || oleada === 21 || oleada === 31) ? 120 : 0;     // pantalla negra al cambiar de Mundo
     ultimoSpawn = performance.now() - intervalo() + (transicion ? 2500 : 500);
+    if (oleada === 45) activarHelicoptero(); else if (heli) heli.salir();      // el helicoptero llega EXACTAMENTE en la 45
 }
 
 function reiniciar() {
     jugador.reiniciar();
     if (DEBUG) { jugador.darArma("m4"); jugador.darArma("escopeta"); jugador.darArma("9mm"); }
-    balas.length = 0; bolasFuego.length = 0; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
+    balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
     oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
     mousePresionado = false; estado = "jugando"; cine = null;
@@ -2723,7 +2883,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];
+    cine = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -2742,6 +2902,18 @@ function invocar(tipo) {                                     // el enemigo apare
     enemigos.push(crear[tipo]());
 }
 function matarTodos() { enemigos = []; porAparecer = 0; }    // en la oleada 20 esto dispara la cinematica
+function activarHelicoptero() {                              // oleada 45: llega el apoyo aereo desde la izquierda
+    heli = new Helicoptero(); efectos.texto(ANCHO / 2, 150, "¡APOYO AÉREO!", "#7dff6b");
+}
+function explotarCohete(k) {                                 // explosion de area del cohete aliado: dana a los enemigos, nunca al jugador
+    efectos.sacudir(1.6); efectos.luz(k.x, k.y, 280, "255,150,60", 0.06);
+    efectos.particula(k.x, k.y, "#ff5722", 28); efectos.particula(k.x, k.y, "#ffeb3b", 18); efectos.humo(k.x, k.y); efectos.humo(k.x + 12, k.y + 6);
+    for (const z of [...enemigos]) {
+        if (Math.hypot(z.cx - k.x, z.y + z.alto / 2 - k.y) < HELI.cohete.radio) {
+            z.hp -= HELI.cohete.dano; efectos.texto(z.cx, z.y, String(HELI.cohete.dano), "#ff9a3a"); if (z.hp <= 0) matar(z);
+        }
+    }
+}
 const dev = new DevMenu({
     jugador, oleada: () => oleada, irAOleada, reponer, invocar, matarTodos, forzarMolotovs: () => { molotovsUsadas = 15; },
     stats: () => ({ enemigos: enemigos.length, porAparecer, balas: balas.length, particulas: efectos.particulas.length, drops: drops.length, molotovs: molotovsUsadas }),
@@ -2749,11 +2921,11 @@ const dev = new DevMenu({
 
 // ---------- Cinematica del final del Mundo 2 ----------
 function iniciarCinematica() {
-    enemigos = []; balas.length = 0; bolasFuego.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
     cine = new CinematicaM2(jugador, efectos);
 }
 function iniciarFinParque() {                                // vencer a Diederzeit: con 15+ molotovs usadas el parque se quema
-    enemigos = []; balas.length = 0; bolasFuego.length = 0; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
     cine = molotovsUsadas >= 15 ? new CinematicaQuemado(jugador, efectos) : new TransicionMundo(jugador, efectos, "MUNDO 4", "EN CONSTRUCCIÓN");
 }
 function finCinematica() {                                   // cada cinematica dice con que oleada sigue el juego
@@ -2918,6 +3090,16 @@ function actualizar() {
         if (!b.viva) bolasFuego.splice(i, 1);
     }
 
+    if (heli) {                                                  // helicoptero aliado (oleada 45)
+        if (enDescanso && heli.estado !== "saliendo") heli.salir();     // al acabar la oleada se va
+        heli.actualizar({ jugador: j, efectos, f, enemigos, balas, cohetes });
+        if (heli.fuera) heli = null;
+    }
+    for (let i = cohetes.length - 1; i >= 0; i--) {              // cohetes: explotan al tocar suelo o enemigo
+        const k = cohetes[i]; k.actualizar(f, enemigos);
+        if (k.estado !== "vuela") { if (k.estado === "explota") explotarCohete(k); cohetes.splice(i, 1); }
+    }
+
     if (j.muerto) { estado = "muerto"; mousePresionado = false; }
 }
 
@@ -2993,7 +3175,9 @@ function dibujar() {
         ctx.beginPath(); ctx.ellipse(jugador.centroX, jugador.y + jugador.alto / 2, 30, 40, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     }
     for (const b of bolasFuego) b.dibujar(ctx);                  // bolas de fuego de los Fire Demons
+    for (const k of cohetes) k.dibujar(ctx);
     jugador.dibujar(ctx);
+    if (heli) heli.dibujar(ctx);                                 // helicoptero aliado (vuela por encima de todo)
     efectos.dibujarLuces(ctx);                                   // destellos que iluminan a enemigos y entorno
     efectos.dibujar(ctx);
     ambiente.dibujar(ctx, oleada, "frente");
