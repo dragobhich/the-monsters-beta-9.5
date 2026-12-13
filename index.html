@@ -3283,7 +3283,7 @@ function iniciarOleada() {
     }
     transicion = (oleada === 1 || oleada === 11 || oleada === 21 || oleada === 31) ? 120 : 0;     // pantalla negra al cambiar de Mundo
     ultimoSpawn = performance.now() - intervalo() + (transicion ? 2500 : 500);
-    if (oleada === 45) activarHelicoptero(); else if (heli) heli.salir();      // el helicoptero llega EXACTAMENTE en la 45
+    if (oleada >= 45 && oleada <= 50 && !heli) activarHelicoptero();      // el helicoptero llega en la 45 y SE QUEDA patrullando hasta la 50 (tambien aparece si saltas directo a la 46-50)
 }
 
 function reiniciar() {
@@ -3359,7 +3359,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];
+    cine = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -3566,8 +3566,7 @@ function actualizar() {
         if (!b.viva) bolasFuego.splice(i, 1);
     }
 
-    if (heli) {                                                  // helicoptero aliado (oleada 45)
-        if (enDescanso && heli.estado !== "saliendo") heli.salir();     // al acabar la oleada se va
+    if (heli) {                                                  // helicoptero aliado (llega en la 45 y se queda hasta la 50)
         heli.actualizar({ jugador: j, efectos, f, enemigos, balas, cohetes });
         if (heli.fuera) heli = null;
     }
