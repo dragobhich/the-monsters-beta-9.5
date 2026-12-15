@@ -3537,6 +3537,8 @@ class CinematicaFinal {
         } else if (this.fase === "esperando") {                  // 3. esperando al jugador: camina hasta la soga
             H.y += (this.hoverY + bob - H.y) * 0.1 * f;
             this.remolino();
+            const tx = Math.max(140, Math.min(ANCHO - 140, jugador.centroX));
+            H.x += (tx - H.x) * 0.025 * f;                       // el heli te sigue: aqui nadie queda botado
             if (this.t > 300 && !this.dlg && this.cola.length === 0) this.decir("¡Muévete a la soga, soldado!", 1);
             const cerca = Math.abs(jugador.centroX - this.sogaX()) < 38 && jugador.y > SUELO_Y - 90;
             if (cerca) {
