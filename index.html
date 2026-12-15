@@ -3992,7 +3992,7 @@ function dibujar() {
         else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
-    if (estado === "inicio") panel("THE MONSTER 1.0.0", "#ff4d4d", ["Haz clic para empezar", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CINE", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.1 con cinematica final (si no lees BUILD CINE aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
         "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
