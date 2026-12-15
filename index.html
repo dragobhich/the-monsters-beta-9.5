@@ -3485,6 +3485,7 @@ class CinematicaFinal {
         this.viento = [];
         this.notas = []; this.ni = 0; this.nt = 0;
         this.half = false;
+        this.soltado = 0;               // tolerancia: un respiro corto en la soga no te hace resbalar
         if (!heli) { heli = new Helicoptero(); heli.x = Math.max(140, Math.min(ANCHO - 140, jugador.centroX)); }
         heli.estado = "cine";         // congela la IA de patrulla: la cinematica lo mueve a mano
         this.hoverY = 150;
@@ -3548,7 +3549,8 @@ class CinematicaFinal {
         } else if (this.fase === "subiendo") {                   // 4. trepar: MANTÉN W (si sueltas, te resbalas)
             H.y += (this.hoverY + bob + this.agarre * 7 - H.y) * 0.1 * f;   // el heli se aguanta con tu peso
             this.remolino();
-            this.agarre += (teclaArriba ? 0.0085 : -0.005) * f;
+            if (teclaArriba) this.soltado = 0; else this.soltado += f;
+            this.agarre += (teclaArriba ? 0.0085 : (this.soltado > 30 ? -0.004 : 0)) * f;   // medio segundo de piedad
             this.agarre = Math.max(0, Math.min(1, this.agarre));
             jugador.velY = 0;
             if (teclaArriba) jugador.paso += 0.35 * f;           // el cuerpo se balancea mano a mano
