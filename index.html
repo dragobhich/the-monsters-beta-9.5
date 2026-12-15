@@ -654,7 +654,7 @@ class Jugador {
         const parpadeo = this.invulnerable > 0 && this.dashTimer <= 0 && Math.floor(this.invulnerable / 4) % 2 === 0;
         ctx.globalAlpha = this.dashTimer > 0 ? 0.6 : parpadeo ? 0.35 : 1;
         this.#dibujarCuerpo(ctx);
-        this.#dibujarArma(ctx);
+        if (!this.armaOculta) this.#dibujarArma(ctx);            // en la soga trepa con las dos manos (cinematica final)
         ctx.globalAlpha = 1;
         if (this.congelado > 0) {            // congelado en el tiempo: tinte azul y un reloj sobre la cabeza
             ctx.fillStyle = "rgba(120,200,255,0.4)"; ctx.fillRect(this.x - 2, this.y - 2, this.ancho + 4, this.alto + 4);
@@ -3367,7 +3367,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; cineFinal = null; teclaArriba = false; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
+    cine = null; cineFinal = null; teclaArriba = false; jugador.armaOculta = false; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -3483,9 +3483,7 @@ class CinematicaFinal {
         this.barras = 0;              // barras de cine (letterbox)
         this.fade = 0;                // fundido final a negro
         this.viento = [];
-        this.notas = []; this.ni = 0; this.nt = 0;
         this.half = false;
-        this.soltado = 0;               // tolerancia: un respiro corto en la soga no te hace resbalar
         if (!heli) { heli = new Helicoptero(); heli.x = Math.max(140, Math.min(ANCHO - 140, jugador.centroX)); }
         heli.estado = "cine";         // congela la IA de patrulla: la cinematica lo mueve a mano
         this.hoverY = 150;
@@ -3509,6 +3507,7 @@ class CinematicaFinal {
         const f = jugador.factorTiempo, H = heli;
         this.t += f; this.crono += f;
         this.barras = Math.min(1, this.barras + 0.03 * f);
+        jugador.armaOculta = (this.fase === "subiendo" || this.fase === "dentro");   // trepa con las dos manos: el arma queda enfundada
 
         // lineas de dialogo pendientes -> dialogo activo
         for (let i = this.cola.length - 1; i >= 0; i--) { this.cola[i].delay -= f; if (this.cola[i].delay <= 0) { this.dlg = { txt: this.cola[i].txt, t: 0, n: 0 }; this.cola.splice(i, 1); } }
@@ -3549,8 +3548,7 @@ class CinematicaFinal {
         } else if (this.fase === "subiendo") {                   // 4. trepar: MANTÉN W (si sueltas, te resbalas)
             H.y += (this.hoverY + bob + this.agarre * 7 - H.y) * 0.1 * f;   // el heli se aguanta con tu peso
             this.remolino();
-            if (teclaArriba) this.soltado = 0; else this.soltado += f;
-            this.agarre += (teclaArriba ? 0.0085 : (this.soltado > 30 ? -0.004 : 0)) * f;   // medio segundo de piedad
+            this.agarre += (teclaArriba ? 0.0085 : 0) * f;   // soltar W solo PAUSA la subida: una vez agarrado, nadie resbala
             this.agarre = Math.max(0, Math.min(1, this.agarre));
             jugador.velY = 0;
             if (teclaArriba) jugador.paso += 0.35 * f;           // el cuerpo se balancea mano a mano
@@ -3567,21 +3565,15 @@ class CinematicaFinal {
             this.soga = Math.max(0, this.soga - 0.05 * f);
             this.puerta = Math.max(0, this.puerta - 0.022 * f);
             this.remolino();
-            if (this.puerta <= 0 && this.soga <= 0) {            // 6. despegue hacia la luna (y La Marseillaise)
+            if (this.puerta <= 0 && this.soga <= 0) {            // 6. despegue hacia la luna roja
                 this.fase = "despegue"; this.t = 0; H.vx = 0; H.dir = 1;
-                this.notas = [[294, 0.2], [294, 0.2], [294, 0.2], [392, 0.2], [392, 0.2], [440, 0.2], [440, 0.2], [587, 0.45]];
-                this.ni = 0; this.nt = 0;
-                this.decir("¡Bon voyage, soldado!", 80);
+                this.decir("¡Misión cumplida, soldado!", 80);
             }
         } else if (this.fase === "despegue") {
             H.vx = Math.min(5.5, (H.vx || 0) + 0.055 * f);
             H.x += H.vx * f;
             H.y -= (1.1 + this.t * 0.012) * f;
             H.dir = 1;
-            if (this.ni < this.notas.length) {                   // detalle del frances: La Marseillaise en blips
-                this.nt += f / 60; const n = this.notas[this.ni];
-                if (this.nt >= n[1]) { vozBlip(n[0], n[1] * 0.9, 0.12, "triangle"); this.nt = 0; this.ni++; }
-            }
             if (this.crono % 4 < f) this.viento.push({ x: H.x - 40, y: H.y + 14 + (Math.random() - 0.5) * 46, l: 26 + Math.random() * 30 });
             if (this.crono % 9 < f) efectos.humo(H.x - 56, H.y - 4);
             for (let i = this.viento.length - 1; i >= 0; i--) { const v = this.viento[i]; v.x -= 9 * f; v.l += 3 * f; if (v.x < -80) this.viento.splice(i, 1); }
@@ -3596,8 +3588,11 @@ class CinematicaFinal {
         if (this.fase !== "despegue" && this.fase !== "fundido") return;
         const a = Math.min(1, this.t / 90), mx = ANCHO - 170, my = 86;
         ctx.save(); ctx.globalAlpha = a;
-        ctx.fillStyle = gr(ctx, mx, my, 48, "#fffbe8", "#e3d9b4"); ctx.beginPath(); ctx.arc(mx, my, 48, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(190,180,150,0.55)";
+        const halo = ctx.createRadialGradient(mx, my, 20, mx, my, 130);      // halo rojo: la luna sangra
+        halo.addColorStop(0, "rgba(200,30,20,0.35)"); halo.addColorStop(1, "rgba(200,30,20,0)");
+        ctx.fillStyle = halo; ctx.fillRect(mx - 130, my - 130, 260, 260);
+        ctx.fillStyle = gr(ctx, mx, my, 48, "#ff9d7a", "#8a1408"); ctx.beginPath(); ctx.arc(mx, my, 48, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(90,10,6,0.6)";
         for (const c of [[-14, -10, 9], [10, 6, 12], [-4, 20, 6], [20, -18, 5]]) { ctx.beginPath(); ctx.arc(mx + c[0], my + c[1], c[2], 0, Math.PI * 2); ctx.fill(); }
         ctx.restore();
     }
@@ -3616,7 +3611,7 @@ class CinematicaFinal {
         // foco de aterrizaje barriendo el suelo
         ctx.save(); ctx.globalCompositeOperation = "lighter";
         const sg = ctx.createLinearGradient(H.x, H.y + 20, H.x, SUELO_Y);
-        sg.addColorStop(0, "rgba(220,240,255,0.16)"); sg.addColorStop(1, "rgba(220,240,255,0.02)");
+        sg.addColorStop(0, "rgba(170,255,190,0.15)"); sg.addColorStop(1, "rgba(170,255,190,0.02)");
         ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(H.x - 8, H.y + 20); ctx.lineTo(H.x - 72, SUELO_Y - 2); ctx.lineTo(H.x + 56, SUELO_Y - 2); ctx.closePath(); ctx.fill(); ctx.restore();
 
         // puerta corrediza: interior oscuro + panel que se desliza hacia la cola
@@ -3644,19 +3639,12 @@ class CinematicaFinal {
             }
         }
 
-        // banderita francesa en el mastil (cortesia del piloto)
-        const fx = H.x - d * 62, fy = H.y - 38;
-        ctx.fillStyle = "#0055a4"; ctx.fillRect(fx, fy, 6, 12);
-        ctx.fillStyle = "#f4f4f4"; ctx.fillRect(fx + 6, fy, 6, 12);
-        ctx.fillStyle = "#ef4135"; ctx.fillRect(fx + 12, fy, 6, 12);
-        ctx.strokeStyle = "#333"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 14); ctx.stroke();
-
-        // y una baguette asomando por la puerta, obvio
-        if (this.puerta > 0.5) {
-            ctx.save(); ctx.translate(H.x + d * 22, H.y + 6); ctx.rotate(d * 0.5);
-            ctx.fillStyle = "#d9a45b"; redondo(ctx, -4, -17, 9, 34, 4); ctx.fill();
-            ctx.strokeStyle = "#b3823f"; ctx.lineWidth = 1.5;
-            for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-2, -10 + i * 9); ctx.lineTo(4, -7 + i * 9); ctx.stroke(); }
+        // fusil apoyado en la puerta: el piloto tampoco viene de paseo
+        if (this.puerta > 0.4) {
+            ctx.save(); ctx.translate(H.x + d * 20, H.y + 8); ctx.rotate(d * 0.35);
+            ctx.fillStyle = "#22251a"; ctx.fillRect(-2, -20, 4, 26);
+            ctx.fillStyle = "#15170e"; ctx.fillRect(-5, 2, 10, 7);
+            ctx.strokeStyle = "#0d0f09"; ctx.lineWidth = 1; ctx.strokeRect(-2, -20, 4, 26);
             ctx.restore();
         }
     }
@@ -3964,7 +3952,7 @@ function dibujar() {
     for (const zv of zonasVeneno) zv.dibujar(ctx, ahora);        // calaveras del charco (delante)
     if (cineFinal) cineFinal.dibujarFondo(ctx);                  // la luna hacia la que escapa
     if (heli) heli.dibujar(ctx);
-    if (cineFinal) cineFinal.dibujar(ctx);                       // soga, guantes, puerta, banderita, baguette                                 // helicoptero aliado (vuela por encima de todo)
+    if (cineFinal) cineFinal.dibujar(ctx);                       // soga, guantes, puerta, fusil del piloto                                 // helicoptero aliado (vuela por encima de todo)
     efectos.dibujarLuces(ctx);                                   // destellos que iluminan a enemigos y entorno
     efectos.dibujar(ctx);
     ambiente.dibujar(ctx, oleada, "frente");
@@ -3996,13 +3984,13 @@ function dibujar() {
         else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
-    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CINE", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.1 con cinematica final (si no lees BUILD CINE aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.2 CHAD (si no lees BUILD CHAD aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
         "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
     else if (estado === "ganado") panel("¡HAS SOBREVIVIDO!", "#57e389", ["Puntaje final: " + Math.floor(puntaje), "Clic o 'R' para jugar de nuevo"]);
     if (cineFinal) cineFinal.dibujarEncima(ctx);                 // barras de cine, dialogo con blips y fundido
-    dev.dibujar(ctx);
+    if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
 }
 
 let acum = 0;
