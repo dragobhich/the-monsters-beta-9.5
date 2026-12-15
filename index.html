@@ -2724,6 +2724,7 @@ class Helicoptero {
     actualizar(c) {
         const j = c.jugador, f = c.f, ahora = performance.now();
         if (this.flash > 0) this.flash -= f;
+        if (this.estado === "cine") return;              // la cinematica final lo mueve a mano
         if (this.estado === "entrando") {
             this.vx = HELI.velocidad; this.x += this.vx * f; this.dir = 1;
             if (this.x >= HELI.entradaX) this.estado = "patrulla";
@@ -3264,7 +3265,9 @@ const jugador = new Jugador(efectos, balas);
 const fondo = new Fondo();
 const ambiente = new Ambiente();
 let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [];
-let molotovsUsadas = 0, parqueQuemado = false;   // contador OCULTO: 15 o mas al final de la oleada 30 = cinematica del parque quemado
+let molotovsUsadas = 0, parqueQuemado = false;
+let cineFinal = null;                          // cinematica de extraccion al superar la oleada 50
+let teclaArriba = false;                       // W / flecha arriba presionada (trepar la soga)   // contador OCULTO: 15 o mas al final de la oleada 30 = cinematica del parque quemado
 let oleada = OLEADA_INICIAL, porAparecer = 0, ultimoSpawn = 0, enDescanso = false, tDescanso = 0;
 let puntaje = 0, combo = 0, comboT = 0, tTienda = 0, tDrop = 0, transicion = 0, mousePresionado = false;
 let estado = "inicio";                         // inicio | jugando | pausa | muerto | ganado
@@ -3295,6 +3298,7 @@ function reiniciar() {
     if (DEBUG) { jugador.darArma("m4"); jugador.darArma("escopeta"); jugador.darArma("9mm"); }
     balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
+    cineFinal = null; teclaArriba = false;
     oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
     mousePresionado = false; estado = "jugando"; cine = null;
     iniciarOleada();
@@ -3450,6 +3454,231 @@ function explotarCohete(k) {                                 // explosion de are
         }
     }
 }
+
+// ==================== CINEMATICA FINAL: LA EXTRACCION (al superar la oleada 50) ====================
+// El heli baja, abre la puerta corrediza y tira la soga. Camina hasta ella y MANTÉN W para trepar.
+// La voz del piloto suena con "blips" de oscilador (estilo Undertale/Animal Crossing): cero archivos de audio.
+let vozCtx = null;
+function vozBlip(freq, dur = 0.05, vol = 0.1, tipo = "square") {
+    try {
+        if (!vozCtx) vozCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (vozCtx.state === "suspended") vozCtx.resume();
+        const t0 = vozCtx.currentTime, o = vozCtx.createOscillator(), g = vozCtx.createGain();
+        o.type = tipo; o.frequency.setValueAtTime(freq, t0);
+        o.frequency.setValueAtTime(freq * (0.9 + Math.random() * 0.2), t0 + dur * 0.5);   // variacion natural de voz
+        g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(vozCtx.destination); o.start(t0); o.stop(t0 + dur + 0.03);
+    } catch (e) {}
+}
+
+class CinematicaFinal {
+    constructor() {
+        this.fase = "bajando";        // bajando | soga | esperando | subiendo | dentro | despegue | fundido
+        this.t = 0; this.crono = 0;
+        this.puerta = 0;              // 0 cerrada -> 1 abierta (la puerta corrediza se desliza)
+        this.soga = 0;                // 0 -> 1 desplegada
+        this.agarre = 0;              // 0 al pie de la soga -> 1 en la puerta
+        this.dlg = null;              // dialogo actual con maquina de escribir
+        this.cola = [];               // lineas esperando su turno
+        this.barras = 0;              // barras de cine (letterbox)
+        this.fade = 0;                // fundido final a negro
+        this.viento = [];
+        this.notas = []; this.ni = 0; this.nt = 0;
+        this.half = false;
+        if (!heli) { heli = new Helicoptero(); heli.x = Math.max(140, Math.min(ANCHO - 140, jugador.centroX)); }
+        heli.estado = "cine";         // congela la IA de patrulla: la cinematica lo mueve a mano
+        this.hoverY = 150;
+        this.sogaLargo = SUELO_Y - 64 - (this.hoverY + 18);
+        efectos.texto(ANCHO / 2, 120, "¡OLEADA 50 SUPERADA!", "#7dff6b");
+        this.decir("¡Victoria, soldado! Vamos por ti.", 40);
+    }
+    decir(txt, delay) { this.cola.push({ txt, delay }); }
+
+    sogaX() { return heli.x + heli.dir * 24; }
+
+    // polvo que levanta el rotor al golpear el suelo
+    remolino() {
+        if (this.crono % 5 < 1) {
+            efectos.particula(heli.x + (Math.random() - 0.5) * 130, SUELO_Y - 3, "#b7a578", 2);
+            if (Math.random() < 0.35) efectos.humo(heli.x + (Math.random() - 0.5) * 90, SUELO_Y - 10);
+        }
+    }
+
+    actualizar(ahora) {
+        const f = jugador.factorTiempo, H = heli;
+        this.t += f; this.crono += f;
+        this.barras = Math.min(1, this.barras + 0.03 * f);
+
+        // lineas de dialogo pendientes -> dialogo activo
+        for (let i = this.cola.length - 1; i >= 0; i--) { this.cola[i].delay -= f; if (this.cola[i].delay <= 0) { this.dlg = { txt: this.cola[i].txt, t: 0, n: 0 }; this.cola.splice(i, 1); } }
+        // maquina de escribir: cada letra nueva = un blip de voz
+        if (this.dlg) {
+            const d = this.dlg; d.t += f;
+            const objetivo = Math.min(d.txt.length, Math.floor(d.t / 2.2));
+            while (d.n < objetivo) { const ch = d.txt[d.n++]; if (ch !== " ") vozBlip(430 + Math.random() * 300, 0.05, 0.09); }
+            if (d.t > d.txt.length * 2.2 + 180) this.dlg = null;
+        }
+
+        H.dir = jugador.centroX > H.x ? 1 : -1;
+        const bob = Math.sin(this.crono * 0.003) * 3;
+
+        if (this.fase === "bajando") {                           // 1. el heli desciende y abre la puerta
+            const tx = Math.max(140, Math.min(ANCHO - 140, jugador.centroX));
+            H.x += (tx - H.x) * 0.04 * f;
+            H.y += (this.hoverY + bob - H.y) * 0.05 * f;
+            this.remolino();
+            this.puerta = Math.min(1, this.puerta + 0.03 * f);
+            if (this.t > 40 && this.puerta >= 1) { this.fase = "soga"; this.t = 0; this.decir("¡Súbete, soldado!", 8); }
+        } else if (this.fase === "soga") {                       // 2. la soga cae hasta cerca del suelo
+            H.y += (this.hoverY + bob - H.y) * 0.1 * f;
+            this.remolino();
+            this.soga = Math.min(1, this.soga + 0.035 * f);
+            if (this.soga >= 1) { this.fase = "esperando"; this.t = 0; }
+        } else if (this.fase === "esperando") {                  // 3. esperando al jugador: camina hasta la soga
+            H.y += (this.hoverY + bob - H.y) * 0.1 * f;
+            this.remolino();
+            if (this.t > 300 && !this.dlg && this.cola.length === 0) this.decir("¡Muévete a la soga, soldado!", 1);
+            const cerca = Math.abs(jugador.centroX - this.sogaX()) < 38 && jugador.y > SUELO_Y - 90;
+            if (cerca) {
+                this.fase = "subiendo"; this.t = 0; this.half = false;
+                jugador.entrada.izquierda = jugador.entrada.derecha = false;
+            }
+        } else if (this.fase === "subiendo") {                   // 4. trepar: MANTÉN W (si sueltas, te resbalas)
+            H.y += (this.hoverY + bob + this.agarre * 7 - H.y) * 0.1 * f;   // el heli se aguanta con tu peso
+            this.remolino();
+            this.agarre += (teclaArriba ? 0.0085 : -0.005) * f;
+            this.agarre = Math.max(0, Math.min(1, this.agarre));
+            jugador.velY = 0;
+            if (teclaArriba) jugador.paso += 0.35 * f;           // el cuerpo se balancea mano a mano
+            const sx = this.sogaX() + Math.sin(this.crono * 0.05) * 10 * (1 - this.agarre * 0.7);
+            jugador.x = sx - jugador.ancho / 2;
+            jugador.y = (SUELO_Y - 64) - this.agarre * (this.sogaLargo - 12) - 24;
+            if (this.agarre > 0.55 && !this.half) { this.half = true; this.decir("¡Vamos, casi llegas!", 1); }
+            if (this.agarre >= 1) { this.fase = "dentro"; this.t = 0; this.decir("¡Nos largamos de aquí!", 25); }
+        } else if (this.fase === "dentro") {                     // 5. entra: la soga se recoge y la puerta cierra
+            const px = H.x + H.dir * 16, py = H.y + 2;
+            jugador.x += (px - jugador.centroX) * 0.16 * f - jugador.ancho / 2 * 0;
+            jugador.y += (py - 24 - jugador.y) * 0.16 * f;
+            jugador.velY = 0;
+            this.soga = Math.max(0, this.soga - 0.05 * f);
+            this.puerta = Math.max(0, this.puerta - 0.022 * f);
+            this.remolino();
+            if (this.puerta <= 0 && this.soga <= 0) {            // 6. despegue hacia la luna (y La Marseillaise)
+                this.fase = "despegue"; this.t = 0; H.vx = 0; H.dir = 1;
+                this.notas = [[294, 0.2], [294, 0.2], [294, 0.2], [392, 0.2], [392, 0.2], [440, 0.2], [440, 0.2], [587, 0.45]];
+                this.ni = 0; this.nt = 0;
+                this.decir("¡Bon voyage, soldado!", 80);
+            }
+        } else if (this.fase === "despegue") {
+            H.vx = Math.min(5.5, (H.vx || 0) + 0.055 * f);
+            H.x += H.vx * f;
+            H.y -= (1.1 + this.t * 0.012) * f;
+            H.dir = 1;
+            if (this.ni < this.notas.length) {                   // detalle del frances: La Marseillaise en blips
+                this.nt += f / 60; const n = this.notas[this.ni];
+                if (this.nt >= n[1]) { vozBlip(n[0], n[1] * 0.9, 0.12, "triangle"); this.nt = 0; this.ni++; }
+            }
+            if (this.crono % 4 < f) this.viento.push({ x: H.x - 40, y: H.y + 14 + (Math.random() - 0.5) * 46, l: 26 + Math.random() * 30 });
+            if (this.crono % 9 < f) efectos.humo(H.x - 56, H.y - 4);
+            for (let i = this.viento.length - 1; i >= 0; i--) { const v = this.viento[i]; v.x -= 9 * f; v.l += 3 * f; if (v.x < -80) this.viento.splice(i, 1); }
+            if (H.y < -150 || H.x > ANCHO + 240) { this.fase = "fundido"; this.t = 0; }
+        } else if (this.fase === "fundido") {                    // 7. fundido -> pantalla de VICTORIA TOTAL
+            this.fade = Math.min(1, this.fade + 0.035 * f);
+            if (this.fade >= 1) { estado = "ganado"; cineFinal = null; }
+        }
+    }
+
+    dibujarFondo(ctx) {                                          // la luna hacia la que escapa (detrás del heli)
+        if (this.fase !== "despegue" && this.fase !== "fundido") return;
+        const a = Math.min(1, this.t / 90), mx = ANCHO - 170, my = 86;
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.fillStyle = gr(ctx, mx, my, 48, "#fffbe8", "#e3d9b4"); ctx.beginPath(); ctx.arc(mx, my, 48, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(190,180,150,0.55)";
+        for (const c of [[-14, -10, 9], [10, 6, 12], [-4, 20, 6], [20, -18, 5]]) { ctx.beginPath(); ctx.arc(mx + c[0], my + c[1], c[2], 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+    }
+
+    dibujar(ctx) {
+        const H = heli, d = H.dir;
+        // baliza roja anticolision parpadeante
+        if (Math.floor(this.crono / 26) % 2 === 0) {
+            const bx = H.x - d * 86, by = H.y - 30;
+            ctx.fillStyle = "#ff2b2b"; ctx.beginPath(); ctx.arc(bx, by, 3.5, 0, Math.PI * 2); ctx.fill();
+            ctx.save(); ctx.globalCompositeOperation = "lighter";
+            const bg = ctx.createRadialGradient(bx, by, 1, bx, by, 16);
+            bg.addColorStop(0, "rgba(255,40,40,0.5)"); bg.addColorStop(1, "rgba(255,40,40,0)");
+            ctx.fillStyle = bg; ctx.fillRect(bx - 16, by - 16, 32, 32); ctx.restore();
+        }
+        // foco de aterrizaje barriendo el suelo
+        ctx.save(); ctx.globalCompositeOperation = "lighter";
+        const sg = ctx.createLinearGradient(H.x, H.y + 20, H.x, SUELO_Y);
+        sg.addColorStop(0, "rgba(220,240,255,0.16)"); sg.addColorStop(1, "rgba(220,240,255,0.02)");
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(H.x - 8, H.y + 20); ctx.lineTo(H.x - 72, SUELO_Y - 2); ctx.lineTo(H.x + 56, SUELO_Y - 2); ctx.closePath(); ctx.fill(); ctx.restore();
+
+        // puerta corrediza: interior oscuro + panel que se desliza hacia la cola
+        const x0 = d === 1 ? H.x + 12 : H.x - 34;
+        ctx.fillStyle = "#15170e"; ctx.fillRect(x0, H.y - 5, 22, 18);
+        ctx.fillStyle = "#5f6d2e"; ctx.fillRect(x0 + d * 22 * this.puerta, H.y - 5, 22, 18);
+        ctx.strokeStyle = "#252a15"; ctx.lineWidth = 1.5; ctx.strokeRect(x0 + d * 22 * this.puerta, H.y - 5, 22, 18);
+
+        // la soga con balanceo pendular
+        if (this.soga > 0) {
+            const ax = H.x + d * 24, ay = H.y + 8;
+            const largo = this.sogaLargo * this.soga * (1 + this.agarre * 0.06);   // se estira con tu peso
+            const ang = Math.sin(this.crono * 0.045) * (0.09 - this.agarre * 0.05);
+            const tipX = ax + Math.sin(ang) * largo, tipY = ay + Math.cos(ang) * largo;
+            ctx.strokeStyle = "#c9a86a"; ctx.lineWidth = 3; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(ax, ay);
+            ctx.quadraticCurveTo((ax + tipX) / 2 + Math.sin(this.crono * 0.045 + 1) * 6, (ay + tipY) / 2, tipX, tipY);
+            ctx.stroke(); ctx.lineCap = "butt";
+            ctx.fillStyle = "#8a6d3b"; ctx.beginPath(); ctx.arc(tipX, tipY, 4, 0, Math.PI * 2); ctx.fill();   // nudo
+            if (this.fase === "subiendo") {                        // guantes del soldado agarrados a la soga
+                const my = tipY - this.agarre * (this.sogaLargo - 12), mx = ax + Math.sin(ang) * (my - ay);
+                ctx.fillStyle = "#2e5e2e";
+                ctx.beginPath(); ctx.arc(mx - 5, my, 4, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(mx + 5, my + 8, 4, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+
+        // banderita francesa en el mastil (cortesia del piloto)
+        const fx = H.x - d * 62, fy = H.y - 38;
+        ctx.fillStyle = "#0055a4"; ctx.fillRect(fx, fy, 6, 12);
+        ctx.fillStyle = "#f4f4f4"; ctx.fillRect(fx + 6, fy, 6, 12);
+        ctx.fillStyle = "#ef4135"; ctx.fillRect(fx + 12, fy, 6, 12);
+        ctx.strokeStyle = "#333"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 14); ctx.stroke();
+
+        // y una baguette asomando por la puerta, obvio
+        if (this.puerta > 0.5) {
+            ctx.save(); ctx.translate(H.x + d * 22, H.y + 6); ctx.rotate(d * 0.5);
+            ctx.fillStyle = "#d9a45b"; redondo(ctx, -4, -17, 9, 34, 4); ctx.fill();
+            ctx.strokeStyle = "#b3823f"; ctx.lineWidth = 1.5;
+            for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-2, -10 + i * 9); ctx.lineTo(4, -7 + i * 9); ctx.stroke(); }
+            ctx.restore();
+        }
+    }
+
+    dibujarEncima(ctx) {
+        // estelas de viento al despegar
+        for (const v of this.viento) { ctx.strokeStyle = "rgba(255,255,255,0.22)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x + v.l, v.y); ctx.stroke(); }
+        // barras de cine (letterbox)
+        const bh = 34 * this.barras;
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ANCHO, bh); ctx.fillRect(0, ALTO - bh, ANCHO, bh);
+        // dialogo del piloto con maquina de escribir
+        if (this.dlg && this.dlg.n > 0) {
+            const d = this.dlg;
+            ctx.font = "bold 17px Arial";
+            const w = ctx.measureText(d.txt).width + 26;
+            const bx = Math.max(60 + w / 2, Math.min(ANCHO - 60 - w / 2, heli.x)), by = Math.max(58, heli.y - 66);
+            redondo(ctx, bx - w / 2, by - 22, w, 34, 10); ctx.fillStyle = "rgba(10,12,8,0.82)"; ctx.fill();
+            ctx.strokeStyle = "#7dff6b"; ctx.lineWidth = 2; redondo(ctx, bx - w / 2, by - 22, w, 34, 10); ctx.stroke();
+            ctx.fillStyle = "rgba(10,12,8,0.82)"; poli(ctx, [[bx - 7, by + 11], [bx + 7, by + 11], [bx, by + 22]]); ctx.fill();
+            ctx.fillStyle = "#d6ffcf"; ctx.textAlign = "left"; ctx.fillText(d.txt.slice(0, d.n), bx - w / 2 + 13, by + 1); ctx.textAlign = "start";
+        }
+        // fundido final
+        if (this.fade > 0) { ctx.fillStyle = "rgba(0,0,0," + this.fade + ")"; ctx.fillRect(0, 0, ANCHO, ALTO); }
+    }
+}
+
 const dev = new DevMenu({
     jugador, oleada: () => oleada, irAOleada, reponer, invocar, matarTodos, forzarMolotovs: () => { molotovsUsadas = 15; },
     stats: () => ({ enemigos: enemigos.length, porAparecer, balas: balas.length, particulas: efectos.particulas.length, drops: drops.length, molotovs: molotovsUsadas }),
@@ -3481,6 +3710,7 @@ document.addEventListener("keydown", (e) => {
     if (estado === "muerto" || estado === "ganado") { if (k === "r" || k === " ") reiniciar(); return; }
     if (k === "p") { estado = estado === "pausa" ? "jugando" : "pausa"; return; }
     if (estado !== "jugando" || cine) return;
+    if (cineFinal) { if (k === "w" || k === "arrowup") teclaArriba = true; return; }   // en la extraccion: solo trepar
 
     if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = true;
     if (k === "arrowright" || k === "d") jugador.entrada.derecha = true;
@@ -3498,6 +3728,7 @@ document.addEventListener("keyup", (e) => {
     if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = false;
     if (k === "arrowright" || k === "d") jugador.entrada.derecha = false;
     if (k === "arrowdown" || k === "s") jugador.entrada.abajo = false;
+    if (k === "w" || k === "arrowup") teclaArriba = false;
 });
 canvas.addEventListener("mousemove", (e) => {
     const r = canvas.getBoundingClientRect();
@@ -3507,13 +3738,13 @@ canvas.addEventListener("mousemove", (e) => {
 canvas.addEventListener("mousedown", () => {
     if (estado === "inicio" || estado === "muerto" || estado === "ganado") { reiniciar(); return; }
     if (estado === "pausa") { estado = "jugando"; return; }
-    if (cine) return;
+    if (cine || cineFinal) return;
     mousePresionado = true; jugador.disparar();
 });
 document.addEventListener("mouseup", () => { mousePresionado = false; });
 canvas.addEventListener("mouseleave", () => { mousePresionado = false; });
 window.addEventListener("blur", () => {                          // si cambias de pestana, pausa y suelta las teclas
-    if (estado === "jugando" && !cine) estado = "pausa";
+    if (estado === "jugando" && !cine && !cineFinal) estado = "pausa";
     mousePresionado = false; Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
 });
 
@@ -3527,10 +3758,11 @@ function actualizar() {
     efectos.actualizar(ft); ambiente.actualizar(ft, oleada);
     if (estado !== "jugando") return;
     if (cine) { cine.actualizar(); if (cine.terminada) finCinematica(); return; }
+    if (cineFinal) cineFinal.actualizar(performance.now());   // la extraccion (no bloquea al jugador: debe caminar a la soga)
     const ahora = performance.now(), j = jugador;
     if (dev.municionInf) { j.municion.pistola = 10; j.municion.escopeta = 10; j.municion.m4 = 30; j.cargadores = 9; }
     j.actualizar();
-    if (mousePresionado) j.disparar();
+    if (mousePresionado && !cineFinal) j.disparar();
     const f = j.factorTiempo, c = { jugador: j, efectos, f, ahora, bolasFuego, zonasVeneno };
     if (comboT > 0 && --comboT <= 0) combo = 0;
     if (transicion > 0) transicion--;
@@ -3539,7 +3771,8 @@ function actualizar() {
     if (enDescanso) {
         if (ahora - tDescanso > 3000) {
             oleada++;
-            if (oleada > MAX_OLEADA) estado = "ganado"; else { iniciarOleada(); j.granadas++; }
+            if (oleada > MAX_OLEADA) { enDescanso = false; if (!cineFinal) cineFinal = new CinematicaFinal(); }   // ¡LA EXTRACCION!
+            else { iniciarOleada(); j.granadas++; }
         }
     } else if (porAparecer > 0) {
         if (ahora - ultimoSpawn > intervalo()) {
@@ -3724,7 +3957,9 @@ function dibujar() {
     for (const k of cohetes) k.dibujar(ctx);
     jugador.dibujar(ctx);
     for (const zv of zonasVeneno) zv.dibujar(ctx, ahora);        // calaveras del charco (delante)
-    if (heli) heli.dibujar(ctx);                                 // helicoptero aliado (vuela por encima de todo)
+    if (cineFinal) cineFinal.dibujarFondo(ctx);                  // la luna hacia la que escapa
+    if (heli) heli.dibujar(ctx);
+    if (cineFinal) cineFinal.dibujar(ctx);                       // soga, guantes, puerta, banderita, baguette                                 // helicoptero aliado (vuela por encima de todo)
     efectos.dibujarLuces(ctx);                                   // destellos que iluminan a enemigos y entorno
     efectos.dibujar(ctx);
     ambiente.dibujar(ctx, oleada, "frente");
@@ -3761,6 +3996,7 @@ function dibujar() {
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
     else if (estado === "ganado") panel("¡HAS SOBREVIVIDO!", "#57e389", ["Puntaje final: " + Math.floor(puntaje), "Clic o 'R' para jugar de nuevo"]);
+    if (cineFinal) cineFinal.dibujarEncima(ctx);                 // barras de cine, dialogo con blips y fundido
     dev.dibujar(ctx);
 }
 
