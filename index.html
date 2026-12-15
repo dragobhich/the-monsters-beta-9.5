@@ -3367,7 +3367,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
+    cine = null; cineFinal = null; teclaArriba = false; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -3767,8 +3767,9 @@ function actualizar() {
     if (comboT > 0 && --comboT <= 0) combo = 0;
     if (transicion > 0) transicion--;
 
-    // Oleadas
-    if (enDescanso) {
+    // Oleadas (congeladas durante la cinematica final: es el fin del juego, no hay "preparando la siguiente")
+    if (cineFinal) { /* la extraccion manda */ }
+    else if (enDescanso) {
         if (ahora - tDescanso > 3000) {
             oleada++;
             if (oleada > MAX_OLEADA) { enDescanso = false; if (!cineFinal) cineFinal = new CinematicaFinal(); }   // ¡LA EXTRACCION!
