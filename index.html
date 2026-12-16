@@ -3279,6 +3279,7 @@ const ambiente = new Ambiente();
 let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [];
 let molotovsUsadas = 0, parqueQuemado = false;
 let cineFinal = null;                          // cinematica de extraccion al superar la oleada 50
+let creditos = null;                           // creditos finales (el viaje de vuelta a casa)
 let teclaArriba = false;                       // W / flecha arriba presionada (trepar la soga)   // contador OCULTO: 15 o mas al final de la oleada 30 = cinematica del parque quemado
 let oleada = OLEADA_INICIAL, porAparecer = 0, ultimoSpawn = 0, enDescanso = false, tDescanso = 0;
 let puntaje = 0, combo = 0, comboT = 0, tTienda = 0, tDrop = 0, transicion = 0, mousePresionado = false;
@@ -3310,7 +3311,7 @@ function reiniciar() {
     if (DEBUG) { jugador.darArma("m4"); jugador.darArma("escopeta"); jugador.darArma("9mm"); }
     balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
-    cineFinal = null; teclaArriba = false; zombiPortador = null;
+    cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; zombiPortador = null;
     oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
     mousePresionado = false; estado = "jugando"; cine = null;
     arrancarMusicaM1();
@@ -3381,7 +3382,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; cineFinal = null; teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
+    cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -3994,6 +3995,310 @@ class CinematicaFinal {
     }
 }
 
+// ==================== CREDITOS FINALES (tras la VICTORIA TOTAL) ====================
+// El heli vuela de vuelta a casa con el soldado a bordo: bosque -> rio -> desierto ->
+// y al final un bosque con una MURALLA GIGANTE custodiada por guardias y carros militares.
+// Los creditos ruedan encima del viaje, con monstruos caminando abajo (cada uno con su paso).
+// Clic o R = acelerar. Al final: clic o R para jugar de nuevo. Musica: la capa de alivio del Jefe.
+const CRED = {
+    vel: 0.6,                       // px por frame del scroll
+    luna: { x: 830, y: 70, r: 34 },
+};
+
+class CreditosFinales {
+    constructor() {
+        this.t = 0; this.terminada = false; this.rapido = 1; this.listo = false; this.negro = 0;
+        this.h = new Helicoptero();
+        this.h.estado = "cine"; this.h.obj = null; this.h.rafaga = 0; this.h.salva = 0; this.h.flash = 0;
+        this.h.x = -160; this.h.y = 126; this.h.dir = 1;
+        this.nubes = [];
+        for (let i = 0; i < 7; i++) this.nubes.push({ x: Math.random() * ANCHO * 1.7, y: 22 + Math.random() * 95, v: 0.15 + Math.random() * 0.35, w: 55 + Math.random() * 80, h: 9 + Math.random() * 8 });
+        this.pass = [];              // monstruos del paisaje
+        this.contenido = this._contenido();
+        this.alturaCont = this.contenido.reduce((a, b) => a + b.alt, 0);
+        this.scroll = ALTO + 30;     // y del inicio del contenido (fuera por abajo)
+        this.scrollFin = -this.alturaCont - 60;
+        this._kd = (e) => { if (creditos !== this) return this.limpiar(); const k = e.key.toLowerCase(); if (k === "r" || k === "enter" || k === " ") this.avanzar(); };
+        this._ms = () => { if (creditos !== this) return this.limpiar(); this.avanzar(); };
+        document.addEventListener("keydown", this._kd);
+        canvas.addEventListener("mousedown", this._ms);
+        try { heliSndBucle.pause(); } catch (e) {}
+        try { SND_M1_CURA.currentTime = 0; SND_M1_CURA.loop = true; SND_M1_CURA.volume = 0.3; SND_M1_CURA.play().catch(() => {}); } catch (e) {}   // la capa mas calma del Jefe de musica
+    }
+    limpiar() {
+        document.removeEventListener("keydown", this._kd);
+        canvas.removeEventListener("mousedown", this._ms);
+        try { SND_M1_CURA.pause(); } catch (e) {}
+    }
+    avanzar() {
+        if (this.listo) { this.terminada = true; return; }
+        this.rapido = this.rapido === 1 ? 5 : 1;                 // clic: acelerar el viaje / volver a velocidad normal
+    }
+    progreso() { return Math.max(0, Math.min(1, (ALTO + 30 - this.scroll) / (ALTO + 30 - this.scrollFin))); }
+    bioma() { const p = this.progreso(); return p < 0.18 ? "bosque" : p < 0.42 ? "rio" : p < 0.72 ? "desierto" : "muralla"; }
+
+    actualizar(ahora) {
+        this.t += this.rapido;
+        if (this.listo) return;
+        this.scroll -= CRED.vel * this.rapido;
+        const h = this.h;
+        h.t = this.t;
+        if (this.bioma() === "muralla") {                        // llegada: el heli frena y se queda en vilo frente a la muralla
+            h.x += (ANCHO * 0.44 - h.x) * 0.015;
+            h.dir = 1;
+        } else {
+            h.x = ANCHO * 0.32 + Math.sin(this.t * 0.011) * 16;
+        }
+        h.y = 124 + Math.sin(this.t * 0.021) * 8;
+        h.vx = this.bioma() === "muralla" ? 0.4 : 2.2;
+        // monstruos del paisaje (se van de derecha a izquierda con el viaje)
+        if (Math.random() < 0.018 && this.pass.length < 8) {
+            const tipo = ["zombi", "corredor", "musculoso"][Math.floor(Math.random() * 3)];
+            this.pass.push({ tipo, x: ANCHO + 50, f: Math.random() * 6.28 });
+        }
+        for (const m of this.pass) {
+            m.f += m.tipo === "corredor" ? 0.34 : m.tipo === "musculoso" ? 0.07 : 0.13;
+            m.x -= m.tipo === "corredor" ? 2.6 : m.tipo === "musculoso" ? 0.5 : 0.9;
+        }
+        this.pass = this.pass.filter((m) => m.x > -70);
+        for (const n of this.nubes) { n.x -= n.v * this.rapido; if (n.x < -n.w - 30) n.x = ANCHO + 40 + Math.random() * 60; }
+        if (this.progreso() >= 1) {                              // se acabo la lista: fundido a negro
+            this.negro = Math.min(1, this.negro + 0.018 * this.rapido);
+            if (this.negro >= 1) this.listo = true;
+        }
+    }
+
+    _contenido() {
+        const B = [];
+        B.push({ tipo: "titulo", alt: 118 });
+        B.push({ tipo: "sub", alt: 52 });
+        B.push({ tipo: "seccion", txt: "DESARROLLADORES DEL CÓDIGO DEL JUEGO", alt: 78 });
+        B.push({ tipo: "logos", alt: 132 });
+        B.push({ tipo: "seccion", txt: "SONIDOS", alt: 74 });
+        B.push({ tipo: "item", txt: "Efectos de Freesound.org:", alt: 30 });
+        B.push({ tipo: "frees", txt: "SilverIllusionist – Molotov/Explosions (CC BY 4.0)", alt: 27 });
+        B.push({ tipo: "frees", txt: "smill.and.welson – Kar98k Shot (CC BY-NC 4.0)", alt: 27 });
+        B.push({ tipo: "frees", txt: "designerschoice – Nerf Big Machine Gun (CC BY 4.0)", alt: 27 });
+        B.push({ tipo: "frees", txt: "oneshotofficial – 9mm pistol rapid fire (CC BY 4.0)", alt: 38 });
+        B.push({ tipo: "item", txt: "Sonidos de los monstruos y doblaje: DRAGOBHICH", alt: 34 });
+        B.push({ tipo: "seccion", txt: "MÚSICA", alt: 74 });
+        B.push({ tipo: "item", txt: "DRAGOBHICH — guitarrista y compositor", alt: 34 });
+        B.push({ tipo: "seccion", txt: "CREADOR DEL JUEGO", alt: 74 });
+        B.push({ tipo: "grande", txt: "DRAGOBHICH", alt: 52 });
+        B.push({ tipo: "seccion", txt: "CREADOR DE IDEAS", alt: 74 });
+        B.push({ tipo: "grande", txt: "DRAGOBHICH", alt: 52 });
+        B.push({ tipo: "seccion", txt: "GRACIAS ESPECIAL", alt: 74 });
+        B.push({ tipo: "corazon", txt: "Gracias a BARLAMXQ por probar nuestra beta ❤", alt: 48 });
+        B.push({ tipo: "seccion", txt: "PRÓXIMO LANZAMIENTO", alt: 74 });
+        B.push({ tipo: "grande", txt: "THE MONSTERS_ROBLOX", alt: 52 });
+        B.push({ tipo: "hecho", txt: "Hecho en: Canvas 2D HTML5", alt: 46 });
+        return B;
+    }
+
+    dibujar(ctx, ahora) {
+        const bioma = this.bioma();
+        this._cielo(ctx, bioma);
+        this._nubes(ctx);
+        this._paisaje(ctx, bioma, ahora);
+        this._pass(ctx);
+        this._heli(ctx, bioma);
+        this._textos(ctx);
+        const b = Math.min(30, this.t);                          // barras de cine
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, ANCHO, b); ctx.fillRect(0, ALTO - b, ANCHO, b);
+        if (this.negro > 0) { ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, ALTO); }
+        if (this.listo) this._final(ctx, ahora);
+    }
+
+    _cielo(ctx, bioma) {
+        const C = { bosque: ["#16231c", "#3f5c3a"], rio: ["#122438", "#2f5878"], desierto: ["#3a2413", "#b07a3e"], muralla: ["#0b1118", "#243028"] }[bioma];
+        const g = ctx.createLinearGradient(0, 0, 0, ALTO);
+        g.addColorStop(0, C[0]); g.addColorStop(1, C[1]);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, ANCHO, ALTO);
+        if (bioma === "muralla" || bioma === "bosque") {          // luna plateada y estrellas
+            ctx.fillStyle = "rgba(255,255,255,0.7)";
+            for (let i = 0; i < 26; i++) { const x = (i * 137 + 40) % ANCHO, y = (i * 61) % 210; if (Math.sin(i * 9 + this.t * 0.03) > -0.3) ctx.fillRect(x, y, 2, 2); }
+            const L = CRED.luna;
+            ctx.fillStyle = "#e8edf6"; ctx.beginPath(); ctx.arc(L.x, L.y, L.r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(150,165,190,0.4)"; ctx.beginPath(); ctx.arc(L.x - 9, L.y - 5, 8, 0, Math.PI * 2); ctx.fill();
+        }
+        if (bioma === "desierto") {                               // sol poniente
+            ctx.fillStyle = "rgba(255,170,70,0.9)"; ctx.beginPath(); ctx.arc(ANCHO * 0.78, 300, 46, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(255,140,60,0.25)"; ctx.beginPath(); ctx.arc(ANCHO * 0.78, 300, 80, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    _nubes(ctx) {
+        ctx.fillStyle = "rgba(255,255,255,0.10)";
+        for (const n of this.nubes) { ctx.beginPath(); ctx.ellipse(n.x, n.y, n.w, n.h, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
+
+    _paisaje(ctx, bioma, ahora) {
+        const off = this.t * (bioma === "muralla" ? 0.4 : 1.1);   // el mundo corre hacia atras (el heli avanza)
+        if (bioma === "bosque") {
+            ctx.fillStyle = "#22301f"; ctx.fillRect(0, SUELO_Y - 6, ANCHO, ALTO - SUELO_Y + 6);
+            ctx.fillStyle = "#2d4128";                            // arboles lejanos
+            for (let i = 0; i < 12; i++) { const x = ((i * 150 - off * 0.35) % (ANCHO + 160) + ANCHO + 160) % (ANCHO + 160) - 80; ctx.beginPath(); ctx.moveTo(x, SUELO_Y - 78); ctx.lineTo(x - 26, SUELO_Y + 2); ctx.lineTo(x + 26, SUELO_Y + 2); ctx.closePath(); ctx.fill(); }
+            ctx.fillStyle = "#1a2617";                            // pinos cercanos
+            for (let i = 0; i < 9; i++) { const x = ((i * 190 - off) % (ANCHO + 220) + ANCHO + 220) % (ANCHO + 220) - 100; ctx.beginPath(); ctx.moveTo(x, SUELO_Y - 118); ctx.lineTo(x - 34, SUELO_Y + 4); ctx.lineTo(x + 34, SUELO_Y + 4); ctx.closePath(); ctx.fill(); ctx.fillRect(x - 5, SUELO_Y - 4, 10, 12); }
+        } else if (bioma === "rio") {
+            ctx.fillStyle = "#26391f"; ctx.fillRect(0, SUELO_Y - 6, ANCHO, ALTO - SUELO_Y + 6);
+            ctx.fillStyle = "#173a52"; ctx.fillRect(0, SUELO_Y + 10, ANCHO, ALTO - SUELO_Y);   // el rio
+            ctx.strokeStyle = "rgba(190,225,255,0.35)"; ctx.lineWidth = 2;
+            for (let i = 0; i < 5; i++) { const y = SUELO_Y + 18 + i * 8; ctx.beginPath(); for (let x = 0; x <= ANCHO; x += 24) ctx.lineTo(x, y + Math.sin(x * 0.05 + this.t * 0.06 + i) * 2); ctx.stroke(); }
+            ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.beginPath(); ctx.ellipse(this.h.x, SUELO_Y + 26, 60, 7, 0, 0, Math.PI * 2); ctx.fill();   // reflejo del heli
+        } else if (bioma === "desierto") {
+            ctx.fillStyle = "#b98d52"; ctx.fillRect(0, SUELO_Y - 6, ANCHO, ALTO - SUELO_Y + 6);
+            ctx.fillStyle = "#a67a42";                            // dunas
+            for (let i = 0; i < 5; i++) { const x = ((i * 260 - off * 0.5) % (ANCHO + 320) + ANCHO + 320) % (ANCHO + 320) - 160; ctx.beginPath(); ctx.ellipse(x, SUELO_Y + 16, 150, 30, 0, Math.PI, 0); ctx.fill(); }
+            ctx.fillStyle = "#3d6b35";                            // cactus
+            for (let i = 0; i < 7; i++) { const x = ((i * 210 - off) % (ANCHO + 260) + ANCHO + 260) % (ANCHO + 260) - 120; ctx.fillRect(x - 4, SUELO_Y - 46, 8, 50); ctx.fillRect(x - 16, SUELO_Y - 34, 8, 6); ctx.fillRect(x - 16, SUELO_Y - 34, 6, 18); ctx.fillRect(x + 8, SUELO_Y - 28, 8, 6); ctx.fillRect(x + 10, SUELO_Y - 28, 6, 14); }
+        } else {                                                  // muralla gigante custodiada
+            ctx.fillStyle = "#1c2a1a"; ctx.fillRect(0, SUELO_Y - 6, ANCHO, ALTO - SUELO_Y + 6);
+            ctx.fillStyle = "#142012";
+            for (let i = 0; i < 10; i++) { const x = ((i * 170 - off) % (ANCHO + 220) + ANCHO + 220) % (ANCHO + 220) - 100; ctx.beginPath(); ctx.moveTo(x, SUELO_Y - 96); ctx.lineTo(x - 28, SUELO_Y + 4); ctx.lineTo(x + 28, SUELO_Y + 4); ctx.closePath(); ctx.fill(); }
+            const wx = ANCHO - 235;                               // la muralla: ocupa todo el borde derecho
+            ctx.fillStyle = "#3a4046"; ctx.fillRect(wx, -20, 260, SUELO_Y + 20);
+            ctx.strokeStyle = "#2b3036"; ctx.lineWidth = 2;       // ladrillos
+            for (let y = 30; y < SUELO_Y; y += 26) { ctx.beginPath(); ctx.moveTo(wx, y); ctx.lineTo(ANCHO, y); ctx.stroke(); for (let x = wx + (((y / 26) | 0) % 2 ? 0 : 20); x < ANCHO; x += 40) { ctx.beginPath(); ctx.moveTo(x, y - 26); ctx.lineTo(x, y); ctx.stroke(); } }
+            ctx.fillStyle = "#23272c"; ctx.fillRect(wx, 0, 260, 26);   // almenas
+            for (let x = wx + 8; x < ANCHO; x += 34) ctx.fillRect(x, 26, 18, 12);
+            ctx.fillStyle = "#191d21";                            // porton
+            ctx.beginPath(); ctx.moveTo(wx - 2, SUELO_Y); ctx.lineTo(wx - 2, SUELO_Y - 120); ctx.arc(wx + 52, SUELO_Y - 120, 54, Math.PI, 0); ctx.lineTo(wx + 106, SUELO_Y); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = "#444b52"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(wx + 12, SUELO_Y); ctx.lineTo(wx + 12, SUELO_Y - 108); ctx.moveTo(wx + 52, SUELO_Y); ctx.lineTo(wx + 52, SUELO_Y - 174); ctx.moveTo(wx + 92, SUELO_Y); ctx.lineTo(wx + 92, SUELO_Y - 108); ctx.stroke();
+            for (let i = 0; i < 3; i++) {                         // guardias patrullando arriba
+                const gx = wx + 60 + i * 62 + Math.sin(this.t * 0.02 + i * 2.1) * 22;
+                ctx.fillStyle = "#12161a"; ctx.fillRect(gx - 5, 8, 10, 20); ctx.beginPath(); ctx.arc(gx, 6, 4.5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "rgba(255,200,80,0.8)"; ctx.fillRect(gx + 5, 14, 3, 3);    // antorcha/chispa
+            }
+            for (let i = 0; i < 2; i++) {                         // focos militares barriendo
+                const a = Math.sin(this.t * 0.013 + i * 2.6) * 0.5 + (i ? -1.9 : -1.2);
+                const ox = wx + 130, oy = 40;
+                ctx.save(); ctx.globalAlpha = 0.14; ctx.fillStyle = "#ffe9a8";
+                ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + Math.cos(a) * 480 - 46, oy - Math.sin(a) * 480); ctx.lineTo(ox + Math.cos(a) * 480 + 46, oy - Math.sin(a) * 480); ctx.closePath(); ctx.fill(); ctx.restore();
+            }
+            for (let i = 0; i < 3; i++) {                         // carros militares en el piso
+                const cx = wx - 300 - i * 84;
+                ctx.fillStyle = "#39412e"; ctx.fillRect(cx, SUELO_Y - 22, 62, 14); ctx.fillRect(cx + 40, SUELO_Y - 30, 20, 10);
+                ctx.fillStyle = "#232a1c"; ctx.fillRect(cx + 8, SUELO_Y - 30, 18, 9);
+                ctx.beginPath(); ctx.arc(cx + 14, SUELO_Y - 6, 6, 0, Math.PI * 2); ctx.arc(cx + 46, SUELO_Y - 6, 6, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#c8ccc0"; ctx.font = "9px Arial"; ctx.fillText("★", cx + 28, SUELO_Y - 11);
+            }
+        }
+    }
+
+    _pass(ctx) {                                                  // los monstruos del viaje, cada uno con su paso
+        for (const m of this.pass) {
+            ctx.save(); ctx.translate(m.x, SUELO_Y);
+            const s = Math.sin(m.f);
+            if (m.tipo === "zombi") {                             //	arrastre lento con vaiven
+                ctx.rotate(s * 0.06); ctx.fillStyle = "#5d7048";
+                ctx.fillRect(-7, -30, 14, 22); ctx.beginPath(); ctx.arc(0, -34, 7, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#4a5c3a"; ctx.fillRect(-14, -26, 8, 4); ctx.fillRect(6, -26, 8, 4);
+                ctx.fillStyle = "#3a4a2c"; ctx.fillRect(-6, -8, 5, 8 + s * 2); ctx.fillRect(1, -8, 5, 8 - s * 2);
+            } else if (m.tipo === "corredor") {                   // inclinado, piernas de tijera
+                ctx.rotate(-0.3); ctx.fillStyle = "#7a4a4a";
+                ctx.fillRect(-6, -30, 12, 20); ctx.beginPath(); ctx.arc(2, -34, 6, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = "#5c3636"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(-8 + s * 8, 0); ctx.moveTo(0, -12); ctx.lineTo(8 - s * 8, 0); ctx.stroke();
+            } else {                                              // musculoso: rebote pesado con aplasto
+                const aplasto = 1 - Math.abs(s) * 0.08;
+                ctx.scale(2 - aplasto, aplasto); ctx.fillStyle = "#7a5a3a";
+                ctx.fillRect(-11, -36, 22, 28); ctx.beginPath(); ctx.arc(0, -40, 8, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = "#5c4429"; ctx.fillRect(-16, -32, 6, 16); ctx.fillRect(10, -32, 6, 16);
+                ctx.fillRect(-8, -8, 7, 8); ctx.fillRect(1, -8, 7, 8);
+            }
+            ctx.restore();
+        }
+    }
+
+    _heli(ctx, bioma) {
+        const h = this.h;
+        if (h.x < -80) return;
+        ctx.save();
+        if (bioma === "muralla") { ctx.globalAlpha = 0.9; }
+        h.dibujar(ctx);
+        ctx.restore();
+    }
+
+    _textos(ctx) {
+        let y = this.scroll;
+        ctx.textAlign = "center";
+        for (const b of this.contenido) {
+            if (y > -170 && y < ALTO + 70) {
+                if (b.tipo === "titulo") {
+                    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 17px Arial"; ctx.fillText("E S C A P A S T E   D E   L A   P A N D E M I A", ANCHO / 2, y);
+                    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 58px Arial";
+                    ctx.strokeText("THE MONSTER", ANCHO / 2, y + 58); 
+                    const g = ctx.createLinearGradient(0, y + 8, 0, y + 60); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
+                    ctx.fillStyle = g; ctx.fillText("THE MONSTER", ANCHO / 2, y + 58);
+                } else if (b.tipo === "sub") {
+                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial"; ctx.fillText("C R É D I T O S   F I N A L E S", ANCHO / 2, y);
+                } else if (b.tipo === "seccion") {
+                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 21px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.strokeStyle = "rgba(255,215,0,0.4)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ANCHO / 2 - 160, y + 10); ctx.lineTo(ANCHO / 2 + 160, y + 10); ctx.stroke();
+                } else if (b.tipo === "item") {
+                    ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                } else if (b.tipo === "frees") {
+                    ctx.fillStyle = "#c6d2e0"; ctx.font = "16px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                } else if (b.tipo === "grande") {
+                    ctx.lineJoin = "round"; ctx.lineWidth = 6; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 34px Arial";
+                    ctx.strokeText(b.txt, ANCHO / 2, y); ctx.fillStyle = "#ffe9a8"; ctx.fillText(b.txt, ANCHO / 2, y);
+                } else if (b.tipo === "corazon") {
+                    ctx.fillStyle = "#ff8aa8"; ctx.font = "bold 20px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                } else if (b.tipo === "hecho") {
+                    ctx.fillStyle = "#8fa3b8"; ctx.font = "17px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                } else if (b.tipo === "logos") {
+                    const xs = [ANCHO / 2 - 240, ANCHO / 2, ANCHO / 2 + 240], nombres = ["Claude", "DeepSeek", "Mistral AI"];
+                    this._logoClaude(ctx, xs[0], y - 8);
+                    this._logoDeep(ctx, xs[1], y - 8);
+                    this._logoMistral(ctx, xs[2], y - 8);
+                    ctx.font = "bold 18px Arial";
+                    for (let i = 0; i < 3; i++) { ctx.fillStyle = "#e8f0ff"; ctx.fillText(nombres[i], xs[i], y + 40); }
+                }
+            }
+            y += b.alt;
+        }
+        if (!this.listo) {                                        // ayuda de siempre, discretita
+            ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "13px Arial";
+            ctx.fillText(this.rapido > 1 ? "Clic: velocidad normal" : "Clic: acelerar el viaje", ANCHO / 2, ALTO - 14);
+        }
+    }
+
+    _logoClaude(ctx, x, y) {                                      // estrella de 12 petalos (arcangel naranja)
+        ctx.save(); ctx.translate(x, y); ctx.strokeStyle = "#d97757"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+        for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5); ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15); ctx.stroke(); }
+        ctx.restore();
+    }
+    _logoDeep(ctx, x, y) {                                        // ballena azul estilizada
+        ctx.save(); ctx.translate(x, y); ctx.fillStyle = "#4d6bfe";
+        ctx.beginPath(); ctx.moveTo(-17, 7); ctx.quadraticCurveTo(-15, -8, 1, -8); ctx.quadraticCurveTo(11, -8, 15, -3);
+        ctx.quadraticCurveTo(6, -2, 4, 7); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(14, -13); ctx.lineTo(11, -1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-10, -3, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+    _logoMistral(ctx, x, y) {                                     // M pixelada con el degradado de la casa
+        const filas = ["#ffd800", "#ffaf00", "#ff8205", "#fa500f", "#e10500"];
+        const M = [[1, 0, 0, 0, 1], [1, 1, 0, 1, 1], [1, 0, 1, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1]];
+        const s = 5;
+        for (let f = 0; f < 5; f++) for (let c = 0; c < 5; c++) if (M[f][c]) { ctx.fillStyle = filas[f]; ctx.fillRect(x - 14 + c * s, y - 12 + f * s, s - 1, s - 1); }
+    }
+
+    _final(ctx, ahora) {                                          // tarjeta de cierre
+        ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, ANCHO, ALTO);
+        ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(ANCHO / 2, 150);
+        for (let i = 0; i < 14; i++) { const a = i * Math.PI / 7 + ahora * 0.0002; ctx.fillStyle = "rgba(255,196,70,0.06)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 500, a, a + 0.16); ctx.closePath(); ctx.fill(); }
+        ctx.restore();
+        ctx.textAlign = "center";
+        ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 44px Arial";
+        ctx.strokeText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
+        const g = ctx.createLinearGradient(0, 130, 0, 175); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
+        ctx.fillStyle = g; ctx.fillText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
+        ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText("THE MONSTER 1.0.0 — de Venezuela para el mundo, con guitarra propia", ANCHO / 2, 225);
+        ctx.fillStyle = "#ff8aa8"; ctx.font = "24px Arial"; ctx.fillText("❤", ANCHO / 2, 270);
+        if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText("Clic o 'R' para volver a jugar", ANCHO / 2, 350); }
+    }
+}
+
 const dev = new DevMenu({
     jugador, oleada: () => oleada, irAOleada, reponer, invocar, matarTodos, forzarMolotovs: () => { molotovsUsadas = 15; },
     stats: () => ({ enemigos: enemigos.length, porAparecer, balas: balas.length, particulas: efectos.particulas.length, drops: drops.length, molotovs: molotovsUsadas }),
@@ -4053,13 +4358,13 @@ canvas.addEventListener("mousemove", (e) => {
 canvas.addEventListener("mousedown", () => {
     if (estado === "inicio" || estado === "muerto" || estado === "ganado") { reiniciar(); return; }
     if (estado === "pausa") { estado = "jugando"; return; }
-    if (cine || cineFinal) return;
+    if (cine || cineFinal || creditos) return;
     mousePresionado = true; jugador.disparar();
 });
 document.addEventListener("mouseup", () => { mousePresionado = false; });
 canvas.addEventListener("mouseleave", () => { mousePresionado = false; });
 window.addEventListener("blur", () => {                          // si cambias de pestana, pausa y suelta las teclas
-    if (estado === "jugando" && !cine && !cineFinal) estado = "pausa";
+    if (estado === "jugando" && !cine && !cineFinal && !creditos) estado = "pausa";
     mousePresionado = false; Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
 });
 
@@ -4073,8 +4378,9 @@ function actualizar() {
     const ft = estado === "jugando" ? jugador.factorTiempo : 1;
     efectos.actualizar(ft); ambiente.actualizar(ft, oleada);
     if (estado !== "jugando") return;
+    if (creditos) { creditos.actualizar(performance.now()); if (creditos.terminada) { creditos.limpiar(); creditos = null; reiniciar(); } return; }   // los creditos mandan; al salir, de vuelta a la oleada 1
     if (cine) { cine.actualizar(); if (cine.terminada) finCinematica(); return; }
-    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); reiniciar(); } }   // la extraccion manda; terminada = victoria total: clic o R reinicia
+    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); creditos = new CreditosFinales(); } }   // la extraccion manda; al aceptar salir de la victoria total arrancan los creditos
     const ahora = performance.now(), j = jugador;
     if (dev.municionInf) { j.municion.pistola = 10; j.municion.escopeta = 10; j.municion.m4 = 30; j.cargadores = 9; }
     j.actualizar();
@@ -4227,6 +4533,7 @@ function panel(titulo, color, lineas) {
 
 function dibujar() {
     const ahora = performance.now();
+    if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
         if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
@@ -4308,7 +4615,7 @@ function dibujar() {
         else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
-    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.3 CHAD-CINE (obra conjunta Claude+LeChat; si no lees 1.0.3 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.4 CREDITOS (el viaje de vuelta a casa; si no lees 1.0.4 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
         "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
