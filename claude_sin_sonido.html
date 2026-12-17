@@ -16,6 +16,10 @@
 const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "escape" } };
 try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
 const guardarCFG = () => { try { localStorage.setItem("cfgMonster", JSON.stringify(CFG)); } catch (e) {} };
+// ---------- PASO 4: progreso persistente (sello de la zona infinito + modo elegido) ----------
+const PROGRESO = (() => { try { return JSON.parse(localStorage.getItem("monsterProgreso")) || {}; } catch (e) { return {}; } })();
+const guardarProgreso = () => { try { localStorage.setItem("monsterProgreso", JSON.stringify(PROGRESO)); } catch (e) {} };   // se guarda solo al ganar
+let modoJuego = null, dificultad = "normal";   // modoJuego: "historia" | "infinito" | null
 // Las flechas y el ESPACIO quedan como alias permanentes (nunca se desactivan)
 const TXT = {
     es: {
@@ -87,6 +91,17 @@ const TXT = {
         tip2: "No recargues con la horda encima: el dash te saca del aprieto, la recarga no.",
         tip3: "Las granadas no pasan a la pr\u00f3xima vida: g\u00e1stalas, no las coleccionas.",
         tip4: "La invulnerabilidad del dash separa al veterano del banquete.",
+        selModo: "ELIGE TU MODO", modoHistoria: "MODO HISTORIA", zonaInfinito: "ZONA INFINITO",
+        descHistoria: "50 oleadas. La ciudad cay\u00f3: termina lo que empezaste.",
+        descInfinito: "\u00bfCu\u00e1nto aguantas sin final? Oleadas sin descanso.",
+        infinitoBloqueado: "COMPLETA EL MODO HISTORIA PARA ROMPER EL SELLO",
+        infinitoAbierto: "\u00a1EL SELLO EST\u00c1 ROTO! Clic para entrar",
+        selDificultad: "ELIGE LA DIFICULTAD", volverModos: "VOLVER",
+        difFacil: "F\u00c1CIL", difNormal: "NORMAL", difDificil: "DIF\u00cdCIL", difExtremo: "EXTREMO",
+        difDescF: "Sin escalado: para conocer la ciudad sin que te mastique.",
+        difDescN: "El equilibrio original (+0.5% por oleada).",
+        difDescD: "El doble de escalado (+1% por oleada). Aqu\u00ed duele de verdad.",
+        difDescE: "+1.5% por oleada. Solo para los que ya se comieron la ciudad.",
     },
     en: {
         config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
@@ -157,6 +172,17 @@ const TXT = {
         tip2: "Don't reload with the horde on top of you: the dash gets you out, reloading doesn't.",
         tip3: "Grenades don't carry over to your next life: spend them, don't collect them.",
         tip4: "The dash's invulnerability is what separates the veteran from the banquet.",
+        selModo: "CHOOSE YOUR MODE", modoHistoria: "STORY MODE", zonaInfinito: "INFINITE ZONE",
+        descHistoria: "50 waves. The city fell: finish what you started.",
+        descInfinito: "How long can you last with no end? Waves without rest.",
+        infinitoBloqueado: "COMPLETE STORY MODE TO BREAK THE SEAL",
+        infinitoAbierto: "THE SEAL IS BROKEN! Click to enter",
+        selDificultad: "CHOOSE THE DIFFICULTY", volverModos: "BACK",
+        difFacil: "EASY", difNormal: "NORMAL", difDificil: "HARD", difExtremo: "EXTREME",
+        difDescF: "No scaling: get to know the city without being chewed up.",
+        difDescN: "The original balance (+0.5% per wave).",
+        difDescD: "Double the scaling (+1% per wave). Now it hurts for real.",
+        difDescE: "+1.5% per wave. Only for those who already ate the city.",
     },
 };
 const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
@@ -228,7 +254,7 @@ function irAlMenu() {                                        // ESC en pausa o c
     teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false;
     pararMusicaM1();
     try { heliSndBucle.pause(); } catch (e) {}
-    menuSeccion = null; esperandoTecla = null; manualAbierto = false;
+    menuSeccion = null; esperandoTecla = null; manualAbierto = false; modoJuego = null;   // PASO 4: sin modo activo en el menu
     estado = "inicio";
 }
 
@@ -505,6 +531,119 @@ function dibujarManual() {                                     // el LIBRO: cuer
     keycapManual(ctx, kx, ky, "ESC");
     ctx.fillStyle = "#dccfa8"; ctx.font = "11px Arial"; ctx.textAlign = "left";
     ctx.fillText(T("manualEsc"), kx + 46, ky - 2);
+}
+
+// ==================== // ==================== PASO 4: modos y dificultades ====================
+// PLAY ya no arranca directo: abre el selector (MODO HISTORIA con su librito, ZONA INFINITO
+// sellada con cadenas y candado hasta completar la historia). En historia se elige dificultad;
+// en infinito (POR AHORA) arranca el juego normal al 0.5 como placeholder: el mundo nuevo
+// que el Jefe tiene pensado vendra despues. Las function declarations hoistean: sin TDZ.
+const ZONAS_MODOS = [];   // zonas de clic de los dos paneles nuevos (rectangulos completos)
+
+function desbloquearInfinito() {   // al ganar la historia el sello se rompe (se guarda solo)
+    if (!PROGRESO.infinito) { PROGRESO.infinito = true; guardarProgreso(); }
+}
+
+function panelModo(cx, y, w, h, tipo) {   // una tarjeta del selector: librito (historia) o caja sellada (infinito)
+    const x = cx - w / 2, bloqueada = tipo === "infinito" && !PROGRESO.infinito;
+    const enc = !bloqueada && jugador.mira.x >= x && jugador.mira.x <= x + w && jugador.mira.y >= y && jugador.mira.y <= y + h;
+    ctx.fillStyle = bloqueada ? "rgba(18,16,12,0.92)" : "rgba(24,28,18,0.92)";
+    redondo(ctx, x, y, w, h, 10); ctx.fill();
+    ctx.strokeStyle = enc ? "#ffd700" : bloqueada ? "#4a3d24" : "#7a7a5a"; ctx.lineWidth = enc ? 3 : 2;
+    redondo(ctx, x, y, w, h, 10); ctx.stroke();
+    ZONAS_MODOS.push({ x, y, w, h, accion: tipo === "historia"
+        ? () => { menuSeccion = "dificultad"; }
+        : () => { if (PROGRESO.infinito) { modoJuego = "infinito"; menuSeccion = null; reiniciar(); } } });   // placeholder hasta el mundo nuevo del Jefe
+    const cy = y + 64;
+    if (tipo === "historia") {   // librito abierto con cinta separadora (el mismo estilo del manual)
+        ctx.fillStyle = "#5a3d20"; redondo(ctx, cx - 52, cy - 40, 104, 78, 6); ctx.fill();
+        ctx.fillStyle = "#efe6cf"; ctx.fillRect(cx - 48, cy - 36, 44, 70); ctx.fillRect(cx + 4, cy - 36, 44, 70);
+        ctx.fillStyle = "#ddd2b2"; ctx.fillRect(cx - 4, cy - 36, 8, 70);
+        ctx.strokeStyle = "rgba(120,100,60,0.45)"; ctx.lineWidth = 1;
+        for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(cx - 42, cy - 36 + i * 14); ctx.lineTo(cx - 12, cy - 36 + i * 14); ctx.moveTo(cx + 12, cy - 36 + i * 14); ctx.lineTo(cx + 42, cy - 36 + i * 14); ctx.stroke(); }
+        ctx.fillStyle = "#8a2a1a"; ctx.fillRect(cx - 2, cy - 40, 4, 62);   // cinta roja
+        ctx.fillStyle = "#4a3520"; ctx.font = "bold 9px Arial";
+        ctx.fillText("MODO", cx - 26, cy - 8); ctx.fillText("HISTORIA", cx - 26, cy + 4);
+    } else {   // caja con cadenas cruzadas y candado dorado (o sello roto con brillo si ya ganaste)
+        const abierto = !!PROGRESO.infinito;
+        if (abierto) {
+            const gl = ctx.createRadialGradient(cx, cy, 5, cx, cy, 78); gl.addColorStop(0, "rgba(255,215,80,0.45)"); gl.addColorStop(1, "rgba(255,215,80,0)");
+            ctx.fillStyle = gl; ctx.fillRect(cx - 80, cy - 80, 160, 160);
+        }
+        ctx.fillStyle = abierto ? "#6a5a2e" : "#453823"; redondo(ctx, cx - 46, cy - 32, 92, 64, 5); ctx.fill();
+        ctx.strokeStyle = "#241d12"; ctx.lineWidth = 2; redondo(ctx, cx - 46, cy - 32, 92, 64, 5); ctx.stroke();
+        ctx.strokeStyle = abierto ? "#d2bb86" : "#7a6a3a"; ctx.lineWidth = 5;   // cadenas cruzadas
+        ctx.beginPath(); ctx.moveTo(cx - 46, cy - 32); ctx.lineTo(cx + 46, cy + 32); ctx.moveTo(cx + 46, cy - 32); ctx.lineTo(cx - 46, cy + 32); ctx.stroke();
+        if (abierto) {   // sello roto: la tapa entreabierta
+            ctx.fillStyle = "#3a2f1a"; ctx.beginPath(); ctx.moveTo(cx - 46, cy - 32); ctx.lineTo(cx - 20, cy - 52); ctx.lineTo(cx + 46, cy - 52); ctx.lineTo(cx + 46, cy - 32); ctx.closePath(); ctx.fill();
+        } else {   // candado dorado
+            ctx.strokeStyle = "#c8a020"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy - 8, 8, Math.PI, 0); ctx.stroke();
+            ctx.fillStyle = "#e0b830"; redondo(ctx, cx - 11, cy - 8, 22, 19, 3); ctx.fill();
+            ctx.fillStyle = "#5a4a10"; ctx.fillRect(cx - 2, cy - 2, 4, 8);
+        }
+    }
+    ctx.textAlign = "center";
+    ctx.fillStyle = bloqueada ? "#8a7a5a" : "#ffd700"; ctx.font = "bold 19px Arial";
+    ctx.fillText(T(tipo === "historia" ? "modoHistoria" : "zonaInfinito"), cx, y + h - 78);
+    ctx.fillStyle = bloqueada ? "#c8a050" : "#cfd6e0"; ctx.font = "13px Georgia";
+    const desc = bloqueada ? T("infinitoBloqueado") : T(tipo === "historia" ? "descHistoria" : "descInfinito");
+    textoAncho(ctx, desc, w - 30).forEach((l, i) => ctx.fillText(l, cx, y + h - 56 + i * 17));
+    if (tipo === "infinito" && PROGRESO.infinito) {
+        ctx.fillStyle = "#7dff9b"; ctx.font = "bold 11px Arial";
+        ctx.fillText(T("infinitoAbierto"), cx, y + h - 10);
+    }
+}
+
+function dibujarModos() {   // PASO 4: selector con las 2 secciones del Jefe
+    ZONAS_MODOS.length = 0;
+    ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 46px Arial";
+    ctx.strokeText(T("selModo"), ANCHO / 2, 66);
+    const tg = ctx.createLinearGradient(0, 30, 0, 68); tg.addColorStop(0, "#fff6b8"); tg.addColorStop(1, "#e08a00");
+    ctx.fillStyle = tg; ctx.fillText(T("selModo"), ANCHO / 2, 66);
+    panelModo(280, 110, 260, 250, "historia");
+    panelModo(720, 110, 260, 250, "infinito");
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";
+    ctx.fillText("ESC " + T("volver"), ANCHO / 2, ALTO - 18);
+    dibujarMira(ctx, jugador);   // la mira vive sobre el selector (el hover la necesita)
+}
+
+function dibujarDificultad() {   // PASO 4: las dificultades SOLO existen en el modo historia
+    ZONAS_MODOS.length = 0;
+    ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 46px Arial";
+    ctx.strokeText(T("selDificultad"), ANCHO / 2, 66);
+    const tg = ctx.createLinearGradient(0, 30, 0, 68); tg.addColorStop(0, "#fff6b8"); tg.addColorStop(1, "#e08a00");
+    ctx.fillStyle = tg; ctx.fillText(T("selDificultad"), ANCHO / 2, 66);
+    const filas = [["facil", "difFacil", "difDescF"], ["normal", "difNormal", "difDescN"], ["dificil", "difDificil", "difDescD"], ["extremo", "difExtremo", "difDescE"]];
+    filas.forEach(([id, nombre, desc], i) => {
+        const y = 130 + i * 60, x = 200, w = 600, h = 44;
+        const enc = jugador.mira.x >= x && jugador.mira.x <= x + w && jugador.mira.y >= y && jugador.mira.y <= y + h;
+        const actual = dificultad === id;
+        ctx.fillStyle = enc ? "rgba(255,215,0,0.10)" : actual ? "rgba(255,215,0,0.06)" : "rgba(255,255,255,0.03)";
+        redondo(ctx, x, y, w, h, 6); ctx.fill();
+        ctx.strokeStyle = enc || actual ? "#ffd700" : "#555"; ctx.lineWidth = enc || actual ? 3 : 2;
+        redondo(ctx, x, y, w, h, 6); ctx.stroke();
+        ctx.textAlign = "left";
+        ctx.fillStyle = actual ? "#ffd700" : "#fff"; ctx.font = "bold 20px Arial";
+        ctx.fillText(T(nombre), x + 24, y + 29);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#cfd6e0"; ctx.font = "14px Georgia";
+        ctx.fillText(T(desc), x + w - 24, y + 28);
+        ctx.textAlign = "center";
+        ZONAS_MODOS.push({ x, y, w, h, accion: () => { dificultad = id; modoJuego = "historia"; menuSeccion = null; reiniciar(); } });
+    });
+    const vy = 370, vx = 400, vw = 200, vh = 36;   // VOLVER al selector de modos
+    const venc = jugador.mira.x >= vx && jugador.mira.x <= vx + vw && jugador.mira.y >= vy && jugador.mira.y <= vy + vh;
+    ctx.fillStyle = venc ? "rgba(255,215,0,0.10)" : "rgba(255,255,255,0.03)"; redondo(ctx, vx, vy, vw, vh, 6); ctx.fill();
+    ctx.strokeStyle = venc ? "#ffd700" : "#555"; ctx.lineWidth = venc ? 3 : 2; redondo(ctx, vx, vy, vw, vh, 6); ctx.stroke();
+    ctx.fillStyle = venc ? "#ffd700" : "#fff"; ctx.font = "bold 18px Arial"; ctx.fillText(T("volverModos"), 500, vy + 25);
+    ZONAS_MODOS.push({ x: vx, y: vy, w: vw, h: vh, accion: () => { menuSeccion = "modos"; } });
+    ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";
+    ctx.fillText("ESC " + T("volverModos"), ANCHO / 2, ALTO - 18);
+    dibujarMira(ctx, jugador);
 }
 
 // ==================== settings.js ====================
@@ -1946,8 +2085,10 @@ class Ambiente {
 // Zombi (y su version corredor), Jefe Rosa (salta) y Jefe Musculoso (embiste).
 // Todos comparten la clase base Enemigo (posicion, vida, contacto, sombra).
 // Cada uno tiene actualizar(c) y dibujar(ctx).  c = { jugador, efectos, f, ahora }
-// Cuanto mas avanzas, mas fuertes: solo +0.5% de vida, velocidad y dano por oleada (oleada 50 = x1.245)
-const escalaOleada = (o) => 1 + (o - 1) * 0.005;
+// Cuanto mas avanzas, mas fuertes. PASO 4: el factor depende de la dificultad, SOLO en modo historia
+// (la zona infinito se queda con el 0.5 original del Jefe). Facil = sin escalado.
+const FACTOR_DIFICULTAD = { facil: 0, normal: 0.005, dificil: 0.01, extremo: 0.015 };
+const escalaOleada = (o) => 1 + (o - 1) * (modoJuego === "historia" ? FACTOR_DIFICULTAD[dificultad] : 0.005);
 
 // Degradado lineal rapido: de color a (en x0,y0) a color b (en x1,y1)
 const gv = (ctx, x0, y0, x1, y1, a, b) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
@@ -4864,11 +5005,11 @@ document.addEventListener("keydown", (e) => {
     }
     if (estado === "inicio" && menuSeccion) {                    // PASO 2: panel de configuracion (captura de tecla y ESC)
         if (esperandoTecla) { if (k !== "escape") { CFG.teclas[esperandoTecla] = k; guardarCFG(); } esperandoTecla = null; return; }
-        if (k === "escape") { menuSeccion = menuSeccion === "controles" ? "config" : null; return; }
+        if (k === "escape") { menuSeccion = menuSeccion === "controles" ? "config" : menuSeccion === "dificultad" ? "modos" : null; return; }   // ESC hacia atras: dificultad -> modos -> menu
         if (k === "enter" && menuSeccion === "config") { menuSeccion = null; return; }
         return;
     }
-    if (estado === "inicio") { if (k === "enter") reiniciar(); return; }
+    if (estado === "inicio") { if (k === "enter") menuSeccion = "modos"; return; }   // PASO 4: ENTER tambien abre el selector de modos
     if (estado === "salido") return;
     if (estado === "muerto" || estado === "ganado") { if (k === "r" || k === " ") reiniciar(); return; }
     if (k === CFG.teclas.pausa || k === "escape" || k === "p") { estado = estado === "pausa" ? "jugando" : "pausa"; return; }   // ESC/P: menu de pausa
@@ -4900,6 +5041,10 @@ canvas.addEventListener("mousemove", (e) => {
 });
 canvas.addEventListener("mousedown", () => {
     if (estado === "inicio") {
+        if (menuSeccion === "modos" || menuSeccion === "dificultad") {   // PASO 4: tarjetas y filas anchas (zonas rectangulares completas)
+            const z = ZONAS_MODOS.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
+            if (z) z.accion(); return;
+        }
         if (menuSeccion) {                           // PASO 2: clic en las filas del panel de configuracion
             const z = ZONAS_CONFIG.find((q) => Math.abs(jugador.mira.y - q.y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240);
             if (z) z.accion(); return;
@@ -4935,7 +5080,7 @@ function actualizar() {
     if (estado !== "jugando") return;
     if (creditos) { creditos.actualizar(performance.now()); if (creditos.terminada) { creditos.limpiar(); creditos = null; reiniciar(); } return; }   // los creditos mandan; al salir, de vuelta a la oleada 1
     if (cine) { cine.actualizar(); if (cine.terminada) finCinematica(); return; }
-    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); creditos = new CreditosFinales(); } }   // la extraccion manda; al aceptar salir de la victoria total arrancan los creditos
+    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); desbloquearInfinito(); creditos = new CreditosFinales(); } }   // la extraccion manda; al ganar se rompe el sello de la zona infinito (siempre, sin importar como) y arrancan los creditos
     const ahora = performance.now(), j = jugador;
     if (dev.municionInf) { j.municion.pistola = 10; j.municion.escopeta = 10; j.municion.m4 = 30; j.cargadores = 9; }
     j.actualizar();
@@ -5081,7 +5226,7 @@ function marcador() {
 
 // ---------- Menu principal (PLAY / EXIT, con titulo y version del Jefe) ----------
 const BOTONES_MENU = [
-    { id: "play", texto: "PLAY", y: 188, accion: () => { menuSeccion = null; manualAbierto = false; reiniciar(); } },
+    { id: "play", texto: "PLAY", y: 188, accion: () => { menuSeccion = "modos"; manualAbierto = false; } },   // PASO 4: primero eliges modo y dificultad
     { id: "exit", texto: "EXIT", y: 252, accion: () => { estado = "salido"; menuSeccion = null; manualAbierto = false; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
     { id: "config", texto: "CONFIG", y: 316, accion: () => { menuSeccion = "config"; manualAbierto = false; } },   // PASO 2: ajustes (controles + idioma)
     { id: "manual", texto: "MANUAL", y: 380, accion: () => { abrirManual(); } },   // PASO 3: el libro del soldado
@@ -5092,6 +5237,8 @@ const botonEncima = () => BOTONES_MENU.find((b) => Math.abs(jugador.mira.x - ANC
 function dibujarMenu() {
     ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
     if (manualAbierto) { dibujarManual(); return; }               // PASO 3: el libro del soldado ocupa el menu
+    if (menuSeccion === "modos") { dibujarModos(); return; }      // PASO 4: selector de modo (historia / infinito)
+    if (menuSeccion === "dificultad") { dibujarDificultad(); return; }   // PASO 4: dificultades del modo historia
     if (menuSeccion) { dibujarConfig(); return; }                 // PASO 2: el panel de configuracion ocupa el menu
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     // titulo del Jefe: la misma letra de los creditos (Arial bold + degradado dorado)
@@ -5126,7 +5273,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.6 MANUAL (si no lees 1.0.5.6 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.7 MODOS (si no lees 1.0.5.7 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
