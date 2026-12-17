@@ -5708,8 +5708,8 @@ function actualizar() {
             sonarExplosion();                                  // BOOM del M67
             efectos.sacudir(2); efectos.luz(g.x, g.y, 260, "255,140,60", 0.06); efectos.particula(g.x, g.y, "#ff5722", 30); efectos.particula(g.x, g.y, "#ffeb3b", 20);
             for (const z of [...enemigos]) {
-                if (Math.hypot(z.cx - g.x, z.y + z.alto / 2 - g.y) < 120) {
-                    z.hp -= 150; efectos.texto(z.cx, z.y, "150", "#ff5722"); if (z.hp <= 0) matar(z);
+                if (Math.hypot(z.cx - g.x, z.y + z.alto / 2 - g.y) < 120 * (SK.radio ?? 1)) {
+                    z.hp -= 150 * (SK.expl ?? 1); efectos.texto(z.cx, z.y, "150", "#ff5722"); if (z.hp <= 0) matar(z);
                 }
             }
             granadas.splice(i, 1);
@@ -5729,7 +5729,7 @@ function actualizar() {
         if (fu.tick <= 0) {                                      // cada 15 frames quema a los enemigos que pisan el fuego
             fu.tick = 15;
             for (const z of [...enemigos]) if (z.x < fu.x + fu.ancho / 2 && z.x + z.ancho > fu.x - fu.ancho / 2 && z.y + z.alto > SUELO_Y - 30) {
-                z.hp -= 12; efectos.particula(z.cx, z.y + z.alto / 2, "#ff7a1a", 3); efectos.texto(z.cx, z.y, "12", "#ff9a3a");
+                z.hp -= 12 * (SK.fuego ?? 1); efectos.particula(z.cx, z.y + z.alto / 2, "#ff7a1a", 3); efectos.texto(z.cx, z.y, "12", "#ff9a3a");
                 if (z.hp <= 0) matar(z);
             }
         }
@@ -5836,7 +5836,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.6.3 HOTFIX BESTIARIO (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.7.0 SKINS Y ARMERIA (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -5940,6 +5940,476 @@ function dibujar() {
     if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
     if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
 }
+
+// ==================== Skins.js ====================
+// [nombre, vida, vel, dano, habilidad, pro, contra, record, mods]
+const SKINS = [
+["Soldado Raso",200,1,1,"Ninguna","Equilibrado","Sin bonus",0,{}],
+["Runner Callejero",140,1.35,.9,"Dash 25% mas corto, recarga 20% antes","Movilidad extrema","Fragil",1000,{dd:.75,dc:.8}],
+["Tanque Blindado",320,.72,.85,"Recibe 20% menos dano","Aguanta mucho","Lento y pesado",2000,{dr:.8}],
+["Francotirador del Techo",150,.95,1.35,"15% de critico","Mata rapido","Poca vida, lento agachado",3500,{crit:.15,agach:.6}],
+["Nina Fugaz",130,1.45,.8,"Salto alto y doble dash","Esquiva todo","Muere de 3 golpes",5000,{salto:1.2,doble:1}],
+["Abuelo Mutante",240,.7,1.1,"[Q] Bastonazo con retroceso","Empuja enemigos","Lento",7000,{q:"baston"}],
+["Carnicero de la Fruteria",210,.95,1.2,"Escopeta dispara 30% mas rapido","Dano brutal","Bonus solo con escopeta",9000,{cad:{escopeta:.7}}],
+["Ex-Militar con PTSD",190,1.05,1.15,"Bullet Time +30%","Control de tiempo","Adrenalina lenta",11500,{bt:1.3,adr:.7}],
+["Obrero con Chaleco",260,.85,.9,"25% menos dano de fuego y veneno","Resistente","Lento",14000,{fdr:.75}],
+["Fanatico de las Molotovs",170,1,.95,"+2 molotovs, fuego +25%","Dano de area","Menos vida",17000,{mol:2,fuego:1.25}],
+["Ingeniero de Trampas",180,.9,.85,"+2 granadas, radio +20%","Control de zona","Bajo dano directo",20000,{gran:2,radio:1.2}],
+["Medico de Campana",160,1,.8,"Botiquines +50%, recoge sin agacharse","Supervivencia","Pega poco",23500,{bot:1.5,iman:1}],
+["Mutante de Espada Volcanica",220,.9,1.15,"[Q] Espadazo que quema","Cuerpo a cuerpo brutal","Debil a distancia",27000,{q:"espada",bala:.7}],
+["Guardia de Autopista",230,.85,1.05,"+20% contra Fire Demons y jefes","Anti-jefes","Lento",31000,{vs:z=>z.esJefe||z.tipo==="firedemon"?1.2:1}],
+["Gigante de Concreto",350,.6,.8,"Sin retroceso","Tanque absoluto","Casi inmóvil",35000,{sinRetro:1}],
+["Jefe Musculoso",280,.8,1.3,"Manten Shift: embestida","Arrolla","Lento, gasta vida",40000,{emb:1}],
+["Clon Mineral de Diederzeit",200,.9,.9,"Congela un enemigo cada 12 s","Control","Recarga lenta",45000,{congela:1}],
+["Demente del Parque",150,1.25,1.1,"+10% dano por nivel de combo","Escala en rachas","Fragil",50000,{combo:1}],
+["Cazador de Frutas",180,1.1,1,"Frutas curan doble +5","Sustain","Sin dano extra",56000,{fruta:1}],
+["Pistolero Veloz",160,1.15,1.1,"Cadencia de pistola +25%","DPS rapido","-10% escopeta/M4",62000,{cad:{pistola:.8,"9mm":.8},arma:{escopeta:.82,m4:.82}}],
+["Artillero del Heli",190,1,1.05,"Cohetes aliados mas seguidos","Apoyo aereo","Nada antes de la oleada 45",69000,{cohetes:1}],
+["Superviviente de la Muralla",240,.95,1,"+1 cargador, recarga 15% rapida","Municion","Normalito",76000,{carg:1,rec:.85}],
+["Fantasma de la Ciudad",120,1.3,.85,"Invulnerable 0.5 s (1 vez por oleada)","Escapa","Muy fragil",84000,{fantasma:1}],
+["Cyborg Reciclado",210,1,1,"10% de no gastar bala","Ahorro","Sin bonus fijo",92000,{ahorro:.1}],
+["Payaso del Apocalipsis",150,1.2,1,"Dano aleatorio 0.8x-1.3x","Caos divertido","Inestable",100000,{azar:1}],
+["Taxista del Fin del Mundo",180,1.25,.9,"Empieza con M4","Movilidad + rifle","Menos vida",110000,{m4:1}],
+["Herrero de la Autopista",200,.9,1.2,"M4 recarga y escopeta dispara 20% rapido","DPS pesado","Lento",120000,{recM4:.8,cad:{escopeta:.8}}],
+["Clon Inestable",170,1.05,1.1,"Explota al morir","Venganza postuma","Poca vida",132000,{venganza:1}],
+["Cocinero de la Fruteria",190,1,.95,"Drops duran 50% mas","Farmeo","Dano bajo",145000,{drops:1.5}],
+["Sobreviviente del Mundo 2",180,1.05,1.05,"+10% contra zombis y ninos","Especialista","Debil contra jefes",160000,{vs:z=>z.esJefe?.9:["zombie","corredor","nino"].includes(z.tipo)?1.1:1}],
+["Piloto Caido",160,1.1,1,"Granadas y cohetes +15%","Explosivos","Fragil",175000,{expl:1.15}],
+["Demonio de Bolsillo",140,1.2,1.15,"Llamarada al recibir dano","Castiga el contacto","Poca vida",190000,{llama:1}],
+["Guardian del Parque",220,.95,1,"+15% con escopeta","Tanque medio","Sin movilidad",210000,{arma:{escopeta:1.15}}],
+["Fantasma de la Fruteria",150,1.15,.9,"Esquiva un golpe cada 10 s","Esquiva magica","Dano bajo",230000,{esquiva:1}],
+["El Elegido del Jefe",220,1.1,1.1,"+10% de todo","Stats redondos","Sin granadas",260000,{sinG:1}],
+];
+
+let skinId = 0, verSkins = false, pagSkin = 0, SK = {}, shiftAbajo = false;
+try { skinId = Number(localStorage.getItem("skinZombies")) || 0; } catch (e) {}
+const skinActual = () => SKINS[skinId] && record >= SKINS[skinId][7] ? SKINS[skinId] : SKINS[0];
+const colores = (i) => i ? [`hsl(${(i * 67) % 360},45%,32%)`, `hsl(${(i * 67 + 150) % 360},70%,40%)`] : ["#4b5320", "#8b1a1a"];
+
+function golpear(filtro, dano) {
+    for (const z of [...enemigos]) if (enemigos.includes(z) && filtro(z)) {
+        z.hp -= dano; efectos.texto(z.cx, z.y, String(Math.round(dano)), "#ffb74d");
+        if (z.hp <= 0) matar(z);
+    }
+}
+
+(function () {
+    const P = Jugador.prototype, o = {};
+    for (const n of ["reiniciar", "actualizar", "dibujar", "saltar", "dash", "recargar", "disparar", "recibirDano", "empujar"]) o[n] = P[n];
+
+    P.reiniciar = function () {
+        const s = skinActual(), m = SK = s[8];
+        JUGADOR.hpMax = s[1];
+        JUGADOR.velocidad = 5 * s[2]; JUGADOR.velocidadAgachado = 2 * s[2] * (m.agach ?? 1);
+        DASH.duracion = Math.round(10 * (m.dd ?? 1)); DASH.cooldown = 120 * (m.dc ?? 1);
+        BT.duracion = 180 * (m.bt ?? 1); BT.recargaAdrenalina = 0.1 * (m.adr ?? 1);
+        HELI.cohete.dano = Math.round(160 * (m.expl ?? 1));
+        o.reiniciar.call(this);
+        this.cargadores += m.carg ?? 0; this.granadas = m.sinG ? 0 : 3 + (m.gran ?? 0); this.molotovs = m.mol ?? 0;
+        if (m.m4) { this.tieneM4 = true; this.arma = "m4"; }
+        this.cdQ = this.cdEsquiva = this.cdCongela = this.usoFantasma = this.tEmb = 0; this.cargaDash = 1;
+    };
+
+    P.actualizar = function () {
+        o.actualizar.call(this);
+        if (this.congelado > 0) return;
+        if (this.cdQ > 0) this.cdQ--;
+        if (this.cdEsquiva > 0) this.cdEsquiva--;
+        if (this.dashCooldown === 0) this.cargaDash = 1;
+        if (SK.congela && --this.cdCongela <= 0) {
+            const z = enemigos.find((e) => e.cx > 0 && e.cx < ANCHO && Math.abs(e.cx - this.centroX) < 260);
+            if (z) {
+                let n = 150; z.actualizar = () => { if (--n <= 0) delete z.actualizar; };
+                efectos.texto(z.cx, z.y - 24, "¡CONGELADO!", "#4df3ff"); this.cdCongela = 720;
+            }
+        }
+        if (SK.emb && shiftAbajo && this.hp > 10 && !this.agachado) {
+            this.x = Math.max(0, Math.min(ANCHO - this.ancho, this.x + this.dirDash * 7));
+            this.hp -= 0.15; this.invulnerable = Math.max(this.invulnerable, 2);
+            if (++this.tEmb % 10 === 0) golpear((z) => z.toca(this), 30);
+        }
+        if (SK.iman) for (let i = drops.length - 1; i >= 0; i--) if (drops[i].toca(this) && recoger(drops[i], this, efectos)) drops.splice(i, 1);
+    };
+
+    P.dibujar = function (ctx) {
+        const [c1, c2] = colores(SKINS.indexOf(skinActual())), fr = ctx.fillRect;
+        ctx.fillRect = function (...a) {
+            const f = this.fillStyle;
+            if (f === "#4b5320") this.fillStyle = c1; else if (f === "#8b1a1a") this.fillStyle = c2;
+            fr.apply(this, a); this.fillStyle = f;
+        };
+        o.dibujar.call(this, ctx);
+        delete ctx.fillRect;
+    };
+
+    P.saltar = function () { const s = this.enElSuelo; o.saltar.call(this); if (s && !this.enElSuelo) this.velY *= SK.salto ?? 1; };
+    P.dash = function () {
+        if (SK.doble && this.dashCooldown > 0 && this.cargaDash && !this.agachado && this.congelado <= 0) { this.cargaDash = 0; this.dashCooldown = 0; }
+        o.dash.call(this);
+    };
+    P.recargar = function () {
+        const antes = this.recargando; o.recargar.call(this);
+        if (!antes && this.recargando) this.inicioRecarga -= TIEMPO_RECARGA * (1 - (SK.rec ?? (this.arma === "m4" ? SK.recM4 ?? 1 : 1)));
+    };
+    P.disparar = function () {
+        const n = balas.length, t = this.ultimoDisparo;
+        o.disparar.call(this);
+        if (this.ultimoDisparo === t) return;
+        const a = this.arma;
+        let k = skinActual()[3] * (SK.bala ?? 1) * (SK.arma?.[a] ?? 1);
+        if (SK.combo) k *= 1 + Math.min(5, Math.floor(combo / 3)) * 0.1;
+        for (let i = n; i < balas.length; i++) balas[i].dano *= k * (SK.azar ? 0.8 + Math.random() * 0.5 : 1) * (Math.random() < (SK.crit ?? 0) ? 2 : 1);
+        if (SK.cad?.[a]) this.ultimoDisparo -= ARMAS[a].cadencia * (1 - SK.cad[a]);
+        if (Math.random() < (SK.ahorro ?? 0)) this.municion[ARMAS[a].municion]++;
+    };
+    P.recibirDano = function (n) {
+        if (SK.esquiva && !this.cdEsquiva && !this.dios && this.invulnerable <= 0) {
+            this.cdEsquiva = 600; this.invulnerable = 20; efectos.texto(this.centroX, this.y - 20, "¡ESQUIVADO!", "#b388ff"); return false;
+        }
+        const ok = o.recibirDano.call(this, n * (SK.dr ?? 1));
+        if (!ok) return ok;
+        if (SK.fantasma && this.usoFantasma !== oleada) { this.usoFantasma = oleada; this.invulnerable = Math.max(this.invulnerable, 30); }
+        if (SK.llama) { efectos.particula(this.centroX, this.centroY, "#ff7a1a", 20); golpear((z) => Math.abs(z.cx - this.centroX) < 90, 25); }
+        if (SK.venganza && this.hp <= 0) { sonarExplosion(); efectos.particula(this.centroX, this.centroY, "#ff5722", 40); golpear((z) => Math.abs(z.cx - this.centroX) < 180, 150); }
+        return ok;
+    };
+    P.empujar = function (vx) { if (!SK.sinRetro) o.empujar.call(this, vx); };
+
+    const adt = armaDeTecla; armaDeTecla = (j, t, m2) => adt(j, t, m2 || !!SK.m4);
+    const imp = impacto; impacto = (z, b) => { b.dano *= SK.vs?.(z) ?? 1; imp(z, b); };
+    const ds = danoSuave; danoSuave = (j, ef, n) => ds(j, ef, n * (SK.fdr ?? 1));
+    const lg = lanzarGranada; lanzarGranada = () => { if (!SK.sinG || jugador.molotovs > 0) lg(); };
+    const rec = recoger;
+    recoger = (d, j, ef) => {
+        const ok = rec(d, j, ef);
+        if (ok && CURAS[d.tipo]) {
+            const base = CURAS[d.tipo][0];
+            const extra = d.tipo === "botiquin" ? base * ((SK.bot ?? 1) - 1) : SK.fruta ? base + 5 : 0;
+            j.hp = Math.min(j.hpMax, j.hp + extra);
+        }
+        return ok;
+    };
+    const rest = Drop.prototype.restante;
+    Drop.prototype.restante = function (a) { return rest.call(this, a) + this.duracion * ((SK.drops ?? 1) - 1); };
+    const hel = Helicoptero.prototype.actualizar;
+    Helicoptero.prototype.actualizar = function (c) { hel.call(this, c); if (SK.cohetes && this.estado === "patrulla") this.cdCohete -= 0.25 * c.f; };
+})();
+
+// ---------- Tecla Q y Shift ----------
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Shift") shiftAbajo = true;
+    const j = jugador;
+    if (e.key.toLowerCase() !== "q" || !SK.q || estado !== "jugando" || cine || cineFinal || j.cdQ > 0 || j.congelado > 0) return;
+    const d = j.mirandoDerecha ? 1 : -1, espada = SK.q === "espada";
+    const cerca = (z) => (z.cx - j.centroX) * d > -10 && Math.abs(z.cx - j.centroX) < 85 && z.y + z.alto > j.y;
+    j.cdQ = 45;
+    efectos.particula(j.centroX + d * 45, j.centroY, espada ? "#ff7a1a" : "#c9a36b", 14);
+    if (espada) fuegos.push({ x: j.centroX + d * 50, ancho: 10, t: 90, tick: 0 });
+    else for (const z of enemigos) if (cerca(z) && !z.esJefe) z.x += d * 90;
+    golpear(cerca, espada ? 80 : 45);
+});
+document.addEventListener("keyup", (e) => { if (e.key === "Shift") shiftAbajo = false; });
+window.addEventListener("blur", () => { shiftAbajo = false; });
+
+// ---------- Pantalla de skins ----------
+const dentro = (x, y, w, h) => jugador.mira.x >= x && jugador.mira.x <= x + w && jugador.mira.y >= y && jugador.mira.y <= y + h;
+const cartaPos = (i) => [15 + (i % 4) * 245, 55 + Math.floor(i / 4) * 158, 235, 150];
+
+function boton(texto, x, y, w, h) {
+    ctx.fillStyle = "#111"; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = dentro(x, y, w, h) ? "#ffd700" : "#555"; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+    ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "bold 22px Impact, Arial"; ctx.fillText(texto, x + w / 2, y + h / 2 + 8);
+}
+
+function retrato(x, y, c1, c2, piel) {
+    const r = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(x + a, y + b, w, h); };
+    r(c1, -13, -10, 26, 28); r(piel, -8, -24, 16, 16); r(c2, -10, -30, 20, 10);
+    r(c1, -12, 18, 8, 14); r(c1, 4, 18, 8, 14); r("#000", -5, -19, 3, 5); r("#000", 2, -19, 3, 5);
+}
+
+function pantallaSkins() {
+    ctx.fillStyle = "#07070b"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    const vin = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 120, ANCHO / 2, ALTO / 2, 560); vin.addColorStop(0, "rgba(44,56,110,0.30)"); vin.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = vin; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 30px Impact, Arial"; ctx.fillText("SKINS", ANCHO / 2, 38); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial"; ctx.fillText("RÉCORD: " + Math.floor(record), 860, 36);
+    let info = skinActual();
+    for (let i = 0; i < 8; i++) {
+        const id = pagSkin * 8 + i, s = SKINS[id];
+        if (!s) continue;
+        const [x, y, w, h] = cartaPos(i), libre = record >= s[7], elegida = s === skinActual();
+        if (dentro(x, y, w, h)) info = s;
+        ctx.fillStyle = "#14151c"; ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = elegida ? "#ffd700" : dentro(x, y, w, h) ? "#fff" : "#333"; ctx.lineWidth = 2;
+        if (elegida || dentro(x, y, w, h)) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10; }
+        ctx.strokeRect(x, y, w, h); ctx.shadowBlur = 0;
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "15px Impact, Arial"; ctx.fillText(s[0], x + w / 2, y + 21);
+        if (libre) retrato(x + 40, y + 80, ...colores(id), "#f1c27d"); else retrato(x + 40, y + 80, "#2a2d34", "#2a2d34", "#2a2d34");
+        ctx.textAlign = "left"; ctx.font = "13px Arial"; ctx.fillStyle = "#cfd6e0";
+        ["Vida: " + s[1], "Velocidad: " + s[2] + "x", "Daño: " + (s[8].azar ? "0.8-1.3" : s[3]) + "x"].forEach((t, k) => ctx.fillText(t, x + 90, y + 55 + k * 20));
+        ctx.textAlign = "center"; ctx.fillStyle = libre ? "#7dff9b" : "#ff7a7a";
+        ctx.fillText(elegida ? "ELEGIDA" : libre ? "Clic para elegir" : "🔒 Récord: " + s[7], x + w / 2, y + 138);
+    }
+    ctx.textAlign = "center"; ctx.font = "13px Arial";
+    ctx.fillStyle = "#fff"; ctx.fillText(info[0] + " · " + info[4], ANCHO / 2, 386);
+    ctx.fillStyle = "#cfd6e0"; ctx.fillText("A favor: " + info[5] + "   |   En contra: " + info[6], ANCHO / 2, 405);
+    boton("◀", 250, 414, 80, 30); boton("VOLVER", 420, 414, 160, 30); boton("▶", 670, 414, 80, 30);
+}
+
+const dibujarSinSkins = dibujar;
+dibujar = function () {
+    dibujarSinSkins();
+    if (estado !== "inicio" || menuSeccion || manualAbierto || libretaAbierta || bestiarioAbierto) { verSkins = false; return; }
+    if (verSkins) pantallaSkins(); else boton("SKINS", 20, 390, 180, 44);
+    dibujarMira(ctx, jugador);
+};
+
+window.addEventListener("mousedown", (e) => {
+    if (estado !== "inicio" || verCat || menuSeccion || manualAbierto || libretaAbierta || bestiarioAbierto) return;
+    if (!verSkins) { if (dentro(20, 390, 180, 44)) { verSkins = true; e.stopPropagation(); } return; }
+    e.stopPropagation();
+    if (dentro(250, 414, 80, 30)) pagSkin = (pagSkin + 4) % 5;
+    else if (dentro(670, 414, 80, 30)) pagSkin = (pagSkin + 1) % 5;
+    else if (dentro(420, 414, 160, 30)) verSkins = false;
+    else for (let i = 0; i < 8; i++) {
+        const id = pagSkin * 8 + i;
+        if (SKINS[id] && record >= SKINS[id][7] && dentro(...cartaPos(i))) {
+            skinId = id;
+            try { localStorage.setItem("skinZombies", id); } catch (e) {}
+        }
+    }
+}, true);
+window.addEventListener("keydown", (e) => {
+    if (estado !== "inicio" || !verSkins || /^F\d/.test(e.key)) return;
+    e.stopPropagation();
+    if (e.key === "Escape") verSkins = false;
+}, true);
+
+// ==================== Armeria.js ====================
+// [nombre, costoScore, dano, cadencia ms, velocidad, cargador, balas, dispersion, [largo, material, culata, cargador, extras]]
+const ARMAS_CAT = [
+["Glock 17",500,22,150,20,17,1,0,[20,"n",0,""]],
+["Beretta M9",700,28,160,20,15,1,0,[22,"a",0,""]],
+["Colt Python",900,55,380,22,6,1,0,[25,"a",0,"v"]],
+["Recortada",1200,18,500,23,2,3,.22,[30,"a","w","","2w"]],
+["MAC-10",1500,9,75,21,32,1,.08,[28,"n",0,"r"]],
+["Micro Uzi",1900,10,65,21,25,1,.1,[28,"n","e","r"]],
+["MP5",2300,14,90,23,30,1,.04,[35,"n","e","c"]],
+["Desert Eagle",2700,70,420,25,7,1,0,[25,"a",0,"","f"]],
+["Remington 870",3200,15,750,24,6,4,.18,[50,"n","w","","w"]],
+["AK-47",3800,20,110,26,30,1,.05,[52,"n","w","c","w"]],
+["M4A1",4500,15,85,27,30,1,.03,[50,"n","p","r","w"]],
+["UMP-45",5200,19,115,22,25,1,.06,[35,"n","e","r"]],
+["SPAS-12",6000,17,450,24,8,4,.16,[50,"n","e","","w"]],
+["P90",7500,13,70,25,50,1,.05,[34,"n","p","p"]],
+["FN FAL",9500,34,160,29,20,1,0,[55,"n","w","r","wf"]],
+["AUG A3",12000,22,95,27,30,1,.03,[48,"v","p","r","m"]],
+["Kriss Vector",14500,17,60,24,25,1,.06,[35,"n","e","r"]],
+["SVD Dragunov",17500,85,550,35,10,1,0,[72,"n","w","c","mw"]],
+["AA-12",21000,14,280,24,20,5,.2,[50,"n","p","t","f"]],
+["SCAR-H",25000,30,130,29,20,1,.04,[52,"s","p","r","w"]],
+["Ballesta tactica",30000,110,900,32,1,1,0,[50,"n","p","","x"]],
+["M249 SAW",36000,18,55,27,100,1,.08,[65,"v","p","k","b"]],
+["AWP L96A1",45000,160,950,40,5,1,0,[75,"v","p","r","mbf"]],
+["Lanzallamas M2",55000,3,80,10,100,1,.4,[55,"v",0,"t","f"]],
+["KSG",68000,18,600,25,14,7,.14,[48,"v","p","","2"]],
+["OTs-14 Groza",82000,26,100,28,20,1,.04,[48,"n","e","c"]],
+["S&W 500",100000,120,700,28,5,1,0,[28,"a",0,"v","f"]],
+["PKM",120000,24,70,28,80,1,.09,[72,"n","w","k","bw"]],
+["Barrett M82",180000,260,1200,45,10,1,0,[88,"n","p","r","mbf"]],
+["Minigun M134",250000,12,30,30,200,1,.12,[92,"n",0,"k","6"]],
+];
+const PEN = { "Colt Python": 1, "FN FAL": 1, "SVD Dragunov": 2, "Ballesta tactica": 2, "AWP L96A1": 3, "S&W 500": 1, "Barrett M82": 5 };
+
+// [nombre, costoScore, diametro, dano, habilidad, forma, color]
+const EXPLO_CAT = [
+["Granada M67",0,240,150,"Rebota y explota","bola","#2e7d32"],
+["Molotov",500,90,12,"Charco de fuego 4 s","botella","#3f7a45"],
+["Humo M18",1500,280,0,"Humo 5 s, frena","lata","#6b8f6b"],
+["Flashbang M84",2500,300,20,"Aturde 2 s","lata","#b8bec8"],
+["Bomba de tubo",6000,220,180,"Explosion de area","tubo","#8a8f99"],
+["Incendiaria AN-M14",12000,180,25,"Fuego intenso 6 s","lata","#9aa0a8"],
+["Lanzagranadas M79",40000,260,200,"Disparo en arco","proyectil","#c9a227"],
+["Claymore M18A1",60000,0,220,"Cono de 60°","mina","#4b5320"],
+["C4 / Semtex",120000,320,300,"Se pega, 2 s","bloque","#c8a878"],
+["RPG-7 / LAW",200000,340,260,"Cohete recto","cohete","#5d6b2c"],
+];
+
+const MAT = { n: ["#5a5e68", "#14161b"], a: ["#f0f2f6", "#6b727d"], v: ["#7a8a45", "#2c3416"], s: ["#dbbb85", "#7a5c34"], w: ["#b0713a", "#4a2a12"] };
+const caja = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+const forma = (c, pts) => { ctx.fillStyle = c; poli(ctx, pts); ctx.fill(); };
+const linea = (c, g, pts) => { ctx.strokeStyle = c; ctx.lineWidth = g; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); };
+
+function siluetaArma([L, mat, cul, car, ex = ""]) {
+    const metal = gv(ctx, 0, -7, 0, 3, ...MAT[mat]), madera = gv(ctx, 0, -6, 0, 7, ...MAT.w), oscuro = "#15171c";
+    const ini = cul ? -L * 0.3 : -5, fin = ini + L, rx = cul ? -5 : ini, bx = rx + (cul ? L * 0.38 : L * 0.72);
+    if (cul === "e") linea("#3a3d44", 2.5, [[rx, -4], [ini, -3], [ini, 7], [rx, 0]]);
+    else if (cul) forma(cul === "w" ? madera : metal, [[ini, -3], [rx, -6], [rx, 1], [ini + 4, 8], [ini, 8]]);
+    forma(cul === "w" ? madera : oscuro, [[-3, 2], [3, 2], [0, 12], [-6, 12]]);             // empuñadura
+    const canon = gv(ctx, 0, -6, 0, -1, "#9aa0aa", "#23262d");
+    if (ex.includes("6")) { for (const y of [-8, -4, 0]) caja(canon, bx, y, fin - bx, 3); for (const x of [bx + 10, fin - 5]) caja(oscuro, x, -10, 3, 15); }
+    else { caja(canon, bx, -5, fin - bx, 3.5); if (ex.includes("2")) caja(canon, bx, -1.5, fin - bx, 3.5); }
+    caja(metal, rx, -7, bx - rx, 10);                                                       // receptor
+    if (ex.includes("w")) caja(cul === "w" ? madera : metal, bx, -2, L * 0.18, 5);
+    if (car === "r") forma(oscuro, [[6, 3], [11, 3], [13, 15], [8, 15]]);
+    if (car === "c") forma(oscuro, [[6, 3], [11, 3], [18, 13], [13, 16], [8, 9]]);
+    if (car === "t") { ctx.fillStyle = oscuro; ctx.beginPath(); ctx.arc(11, 10, 8, 0, Math.PI * 2); ctx.fill(); }
+    if (car === "k") { caja(gv(ctx, 0, 3, 0, 15, ...MAT.v), 4, 4, 14, 11); for (let i = 0; i < 4; i++) caja("#e6b422", 5 + i * 3, 2, 2, 4); }
+    if (car === "v") { caja(canon, 3, -7, 9, 11); linea(oscuro, 1, [[3, -3], [12, -3]]); linea(oscuro, 1, [[3, 1], [12, 1]]); }
+    if (car === "p") caja("rgba(190,215,230,0.7)", rx, -11, L * 0.42, 4);
+    if (ex.includes("m")) { caja(oscuro, -1, -14, 18, 5); caja(oscuro, -3, -15, 4, 7); caja("#4df3ff", 17, -14, 2, 5); caja(oscuro, 6, -10, 3, 4); }
+    else { caja(oscuro, rx + 2, -9, 3, 2); caja(oscuro, fin - 3, -8, 2, 3); }
+    if (ex.includes("f")) caja(oscuro, fin - 5, -7, 6, 7);
+    if (ex.includes("b")) linea("#333", 2, [[fin - 17, 10], [fin - 12, -2], [fin - 7, 10]]);
+    if (ex.includes("x")) { linea("#2c3038", 3, [[fin - 9, -15], [fin, -3], [fin - 9, 9]]); linea("#ddd", 1, [[fin - 9, -15], [4, -4], [fin - 9, 9]]); }
+    caja("#c9ccd1", rx + 4, -3, 2, 2); caja("#c9ccd1", bx - 5, -3, 2, 2);                   // tornillos
+}
+
+function siluetaExplo(f, c) {
+    if (f === "bola") { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, 4, 14, 0, Math.PI * 2); ctx.fill(); caja("#222", -4, -15, 8, 6); linea("#ccc", 2, [[3, -14], [11, -16], [12, -6]]); }
+    else if (f === "botella") { caja(c, -8, -4, 16, 24); caja(c, -4, -13, 8, 9); llama(ctx, 0, -13, 6, 14); }
+    else if (f === "lata") { caja(c, -10, -13, 20, 32); caja("#c62828", -10, -3, 20, 5); caja("#222", -5, -19, 10, 6); for (const x of [-6, 0, 6]) caja("#333", x - 1, 9, 3, 3); }
+    else if (f === "tubo") { caja(c, -22, -6, 44, 12); caja("#333", -25, -8, 6, 16); caja("#333", 19, -8, 6, 16); linea("#d9c9a0", 2, [[22, -8], [28, -17]]); }
+    else if (f === "proyectil") { caja(c, -14, -9, 18, 18); forma("#5d6b2c", [[4, -9], [13, -6], [18, 0], [13, 6], [4, 9]]); }
+    else if (f === "mina") { caja(c, -22, -12, 44, 18); linea("#222", 2, [[-18, 16], [-12, 6], [-8, 16]]); linea("#222", 2, [[8, 16], [12, 6], [18, 16]]); caja("#d9c9a0", -14, -5, 28, 3); }
+    else if (f === "bloque") { caja(c, -18, -11, 36, 24); caja("#333", -5, -11, 9, 24); linea("#e53935", 2, [[-12, -11], [-4, -18], [6, -11]]); linea("#1e88e5", 2, [[-6, -11], [4, -16], [12, -11]]); }
+    else { caja(c, -30, -3, 44, 7); forma("#3d4720", [[12, -5], [20, -9], [32, 0], [20, 9], [12, 5]]); caja("#222", -8, 4, 5, 9); }
+}
+
+// ---------- Usar el arma equipada ----------
+let verCat = null, pagCat = 0, ordenCat = -1, armaCat = -1;
+try { armaCat = Number(localStorage.getItem("armaZombies") ?? -1); } catch (e) {}
+ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"] };
+
+(function () {
+    const P = Jugador.prototype, rein = P.reiniciar, disp = P.disparar, dib = P.dibujar;
+    P.reiniciar = function () {
+        rein.call(this);
+        delete ARMAS.cat;   // hotfix del frances: si desequipas, el arma del catalogo no queda pegada de la partida anterior
+        const w = ARMAS_CAT[armaCat];
+        if (!w || record < w[1]) return;
+        const [nombre, , dano, cadencia, velocidad, cargador, nb, dispersion, arte] = w;
+        const tipo = nombre.startsWith("Lanza") ? "fuego" : nb > 1 ? "perdigon" : arte[0] > 40 ? "m4bala" : "bala";
+        ARMAS.cat = { nombre, color: "#ffd700", municion: "cat", dano, cadencia, velocidad, balas: nb, dispersion, tipoBala: tipo, fogonazo: 40, arte, pen: PEN[nombre] || 0 };
+        MUNICION.cat = { cargador, recargable: true, consumeCargador: false };
+        const son = nb > 1 ? "escopeta" : arte[0] > 40 ? "m4" : "pistola";
+        SND_DISPAROS.cat = SND_DISPAROS[son]; SND_RECARGAS.cat = SND_RECARGAS[son];
+        this.municion.cat = cargador; this.arma = this.armaSecundaria = "cat";
+    };
+    P.disparar = function () {
+        const n = balas.length;
+        disp.call(this);
+        if (this.arma !== "cat") return;
+        const w = ARMAS.cat;
+        for (let i = n; i < balas.length; i++) {
+            const b = balas[i]; b.pen = w.pen;
+            if (w.tipoBala === "fuego") b.vida = 22;
+            if (w.balas === 1) {
+                const a = (Math.random() - 0.5) * w.dispersion, c = Math.cos(a), s = Math.sin(a);
+                [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c];
+            }
+        }
+    };
+    P.dibujar = function (ctx2) {
+        const arte = ARMAS[this.arma]?.arte, antes = this.armaOculta;
+        if (arte) this.armaOculta = true;
+        dib.call(this, ctx2);
+        this.armaOculta = antes;
+        if (!arte || antes) return;
+        ctx.save(); ctx.translate(this.centroX, this.centroY); ctx.rotate(this.angulo);
+        if (!this.mirandoDerecha) ctx.scale(1, -1);
+        ctx.translate(8, 0); siluetaArma(arte);
+        ctx.fillStyle = "#f1c27d"; ctx.beginPath(); ctx.arc(-1, 6, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    };
+    const act = Bala.prototype.actualizar;
+    Bala.prototype.actualizar = function (f) { act.call(this, f); if (this.vida > 0 && (this.vida -= f) <= 0) this.viva = false; };
+    const imp = impacto;
+    impacto = (z, b) => {
+        const dano = b.dano;
+        imp(z, b);
+        if (b.pen > 0) balas.push(Object.assign(Object.create(Bala.prototype), b, { dano, pen: b.pen - 1, x: b.x + Math.sign(b.vx) * (z.ancho + 4) }));
+    };
+})();
+
+// ---------- Pantallas ----------
+function listaCat() {
+    const armas = verCat === "armas", l = (armas ? ARMAS_CAT : EXPLO_CAT).slice();
+    const claves = armas ? [(w) => w[2] * w[6], (w) => -w[3], (w) => w[4]] : [(x) => x[2], (x) => x[3]];
+    if (ordenCat >= 0) l.sort(claves[ordenCat] ? (a, b) => claves[ordenCat](b) - claves[ordenCat](a) : (a, b) => a[4].localeCompare(b[4]));
+    return l;
+}
+const cartaCat = (i) => [10 + (i % 5) * 198, 75 + Math.floor(i / 5) * 160, 188, 150];
+
+function pantallaCatalogo() {
+    const armas = verCat === "armas";
+    ctx.fillStyle = "#07070b"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    const vin = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 120, ANCHO / 2, ALTO / 2, 560); vin.addColorStop(0, "rgba(44,56,110,0.30)"); vin.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = vin; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.textAlign = "left"; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 26px Impact, Arial"; ctx.fillText(armas ? "ARMERÍA" : "EXPLOSIVOS", 15, 38); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("RÉCORD: " + Math.floor(record), 830, 36);
+    (armas ? ["DAÑO", "CADENCIA", "VELOCIDAD"] : ["DIÁMETRO", "DAÑO", "HABILIDAD"]).forEach((t, k) => {
+        boton(t, 250 + k * 180, 18, 160, 30);
+        if (k === ordenCat) caja("#ffd700", 250 + k * 180, 52, 160, 3);
+    });
+    listaCat().slice(pagCat * 10, pagCat * 10 + 10).forEach((w, i) => {
+        const [x, y, an, al] = cartaCat(i), libre = record >= w[1], puesta = armas && ARMAS_CAT.indexOf(w) === armaCat && libre;
+        caja("#181a22", x, y, an, al);
+        ctx.strokeStyle = puesta ? "#ffd700" : dentro(x, y, an, al) ? "#fff" : "#333"; ctx.lineWidth = 2;
+        if (puesta || dentro(x, y, an, al)) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10; }
+        ctx.strokeRect(x, y, an, al); ctx.shadowBlur = 0;
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "14px Impact, Arial"; ctx.fillText(w[0], x + 94, y + 18);
+        ctx.save(); ctx.globalAlpha = libre ? 1 : 0.35;
+        if (armas) {
+            const [L, , cul] = w[8], s = Math.min(1.7, 150 / L);
+            ctx.translate(x + 94 - ((cul ? -L * 0.3 : -5) + L / 2) * s, y + 50); ctx.scale(s, s); siluetaArma(w[8]);
+        } else { ctx.translate(x + 94, y + 50); siluetaExplo(w[5], w[6]); }
+        ctx.restore();
+        ctx.textAlign = "center"; ctx.font = "12px Arial"; ctx.fillStyle = "#cfd6e0";
+        const stats = armas
+            ? ["Daño: " + w[2] + (w[6] > 1 ? " x" + w[6] : ""), "Cadencia: " + w[3] + " ms", "Velocidad: " + w[4]]
+            : ["Diámetro: " + (w[2] || "cono"), "Daño: " + w[3], w[4]];
+        stats.forEach((t, k) => ctx.fillText(t, x + 94, y + 87 + k * 16));
+        ctx.fillStyle = libre ? "#7dff9b" : "#ff7a7a";
+        ctx.fillText(!libre ? "🔒 Récord: " + w[1] : puesta ? "EQUIPADA" : armas ? "Clic para equipar" : "DESBLOQUEADO", x + 94, y + 142);
+    });
+    boton("◀", 250, 400, 80, 30); boton("VOLVER", 420, 400, 160, 30); boton("▶", 670, 400, 80, 30);
+}
+
+const dibujarSinArmeria = dibujar;
+dibujar = function () {
+    dibujarSinArmeria();
+    if (estado !== "inicio" || menuSeccion || manualAbierto || libretaAbierta || bestiarioAbierto) { verCat = null; return; }
+    if (verSkins) return;
+    if (verCat) pantallaCatalogo(); else { boton("ARMERÍA", 20, 290, 180, 44); boton("EXPLOSIVOS", 20, 340, 180, 44); }
+    dibujarMira(ctx, jugador);
+};
+
+window.addEventListener("mousedown", (e) => {
+    if (estado !== "inicio" || menuSeccion || manualAbierto || libretaAbierta || bestiarioAbierto || (verSkins && !verCat)) return;
+    if (!verCat) {
+        if (dentro(20, 290, 180, 44)) verCat = "armas"; else if (dentro(20, 340, 180, 44)) verCat = "explo"; else return;
+        pagCat = 0; ordenCat = -1; e.stopPropagation(); return;
+    }
+    verSkins = false; e.stopPropagation();
+    for (let k = 0; k < 3; k++) if (dentro(250 + k * 180, 18, 160, 30)) { ordenCat = ordenCat === k ? -1 : k; pagCat = 0; return; }
+    const paginas = Math.ceil(listaCat().length / 10);
+    if (dentro(250, 400, 80, 30)) pagCat = (pagCat + paginas - 1) % paginas;
+    else if (dentro(670, 400, 80, 30)) pagCat = (pagCat + 1) % paginas;
+    else if (dentro(420, 400, 160, 30)) verCat = null;
+    else if (verCat === "armas") listaCat().slice(pagCat * 10, pagCat * 10 + 10).forEach((w, i) => {
+        if (record >= w[1] && dentro(...cartaCat(i))) {
+            const id = ARMAS_CAT.indexOf(w); armaCat = armaCat === id ? -1 : id;
+            try { localStorage.setItem("armaZombies", armaCat); } catch (e2) {}
+        }
+    });
+}, true);
+window.addEventListener("keydown", (e) => {
+    if (estado !== "inicio" || !verCat || /^F\d/.test(e.key)) return;
+    e.stopPropagation();
+    if (e.key === "Escape") verCat = null;
+}, true);
 
 let acum = 0;
 function bucle() {
