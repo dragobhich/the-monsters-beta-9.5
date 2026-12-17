@@ -4000,6 +4000,9 @@ class CinematicaFinal {
 // y al final un bosque con una MURALLA GIGANTE custodiada por guardias y carros militares.
 // Los creditos ruedan encima del viaje, con monstruos caminando abajo (cada uno con su paso).
 // Clic o R = acelerar. Al final: clic o R para jugar de nuevo. Musica: la capa de alivio del Jefe.
+// v2 FUSION: el elenco REAL del juego (Zombi, Nino, Rosa, Abuelo, FireDemon, Musculoso, corredor y
+// Diederzeit) camina y ataca abajo; los biomas ENTRAN DESLIZANDOSE desde el lado; el texto se bambolea;
+// narrativa de entrada y tarjeta final del Jefe. Base: la mia. Injertos: los mejores de Claude.
 const CRED = {
     vel: 0.6,                       // px por frame del scroll
     luna: { x: 830, y: 70, r: 34 },
@@ -4013,7 +4016,10 @@ class CreditosFinales {
         this.h.x = -160; this.h.y = 126; this.h.dir = 1;
         this.nubes = [];
         for (let i = 0; i < 7; i++) this.nubes.push({ x: Math.random() * ANCHO * 1.7, y: 22 + Math.random() * 95, v: 0.15 + Math.random() * 0.35, w: 55 + Math.random() * 80, h: 9 + Math.random() * 8 });
-        this.pass = [];              // monstruos del paisaje
+        this.monstruos = [           // el elenco completo, EN PERSONA (solo dibujar: cero sonidos, cero grietas)
+            new Zombi(0, 1), new NinoPoseido(0, 1), new JefeRosa(0, 1), new Abuelo(0, 1),
+            new FireDemon(0, 1), new JefeMusculoso(0, 1), new Zombi(0, 1, true), new Diederzeit(0, 1),
+        ].map((z, i) => ({ z, x: -120 - i * 200 }));
         this.contenido = this._contenido();
         this.alturaCont = this.contenido.reduce((a, b) => a + b.alt, 0);
         this.scroll = ALTO + 30;     // y del inicio del contenido (fuera por abajo)
@@ -4035,7 +4041,8 @@ class CreditosFinales {
         this.rapido = this.rapido === 1 ? 5 : 1;                 // clic: acelerar el viaje / volver a velocidad normal
     }
     progreso() { return Math.max(0, Math.min(1, (ALTO + 30 - this.scroll) / (ALTO + 30 - this.scrollFin))); }
-    bioma() { const p = this.progreso(); return p < 0.18 ? "bosque" : p < 0.42 ? "rio" : p < 0.72 ? "desierto" : "muralla"; }
+    indice() { return Math.min(3, 3 * this.progreso()); }             // 0 bosque, 1 rio, 2 desierto, 3 muralla
+    bioma() { const i = this.indice(); return i < 1 ? "bosque" : i < 2 ? "rio" : i < 2.72 ? "desierto" : "muralla"; }
 
     actualizar(ahora) {
         this.t += this.rapido;
@@ -4051,16 +4058,8 @@ class CreditosFinales {
         }
         h.y = 124 + Math.sin(this.t * 0.021) * 8;
         h.vx = this.bioma() === "muralla" ? 0.4 : 2.2;
-        // monstruos del paisaje (se van de derecha a izquierda con el viaje)
-        if (Math.random() < 0.018 && this.pass.length < 8) {
-            const tipo = ["zombi", "corredor", "musculoso"][Math.floor(Math.random() * 3)];
-            this.pass.push({ tipo, x: ANCHO + 50, f: Math.random() * 6.28 });
-        }
-        for (const m of this.pass) {
-            m.f += m.tipo === "corredor" ? 0.34 : m.tipo === "musculoso" ? 0.07 : 0.13;
-            m.x -= m.tipo === "corredor" ? 2.6 : m.tipo === "musculoso" ? 0.5 : 0.9;
-        }
-        this.pass = this.pass.filter((m) => m.x > -70);
+        // el elenco en accion: cada monstruo camina y hace su ataque (solo visual: NUNCA llamamos actualizar())
+        this.monstruos.forEach((m, i) => this.mover(m, i));
         for (const n of this.nubes) { n.x -= n.v * this.rapido; if (n.x < -n.w - 30) n.x = ANCHO + 40 + Math.random() * 60; }
         if (this.progreso() >= 1) {                              // se acabo la lista: fundido a negro
             this.negro = Math.min(1, this.negro + 0.018 * this.rapido);
@@ -4072,6 +4071,11 @@ class CreditosFinales {
         const B = [];
         B.push({ tipo: "titulo", alt: 118 });
         B.push({ tipo: "sub", alt: 52 });
+        B.push({ tipo: "narrativa", txt: "Primero cayó la ciudad.", alt: 30 });
+        B.push({ tipo: "narrativa", txt: "Después, la frutería abrió los ojos,", alt: 30 });
+        B.push({ tipo: "narrativa", txt: "el parque dejó de ser un juego", alt: 30 });
+        B.push({ tipo: "narrativa", txt: "y la autopista se quedó sin salida.", alt: 30 });
+        B.push({ tipo: "narrativa", txt: "Pero tú nunca dejaste de disparar.", alt: 62 });
         B.push({ tipo: "seccion", txt: "DESARROLLADORES DEL CÓDIGO DEL JUEGO", alt: 78 });
         B.push({ tipo: "logos", alt: 132 });
         B.push({ tipo: "seccion", txt: "SONIDOS", alt: 74 });
@@ -4096,11 +4100,17 @@ class CreditosFinales {
     }
 
     dibujar(ctx, ahora) {
-        const bioma = this.bioma();
+        const pos = this.indice(), i = Math.floor(pos), q = (pos - i - 0.8) / 0.2;      // q: 0..1 = el siguiente bioma entrando
+        const BIOMAS = ["bosque", "rio", "desierto", "muralla"], bioma = BIOMAS[i];
         this._cielo(ctx, bioma);
         this._nubes(ctx);
         this._paisaje(ctx, bioma, ahora);
-        this._pass(ctx);
+        if (i < 3 && q > 0) {                                    // NADA de corte seco: la escena siguiente entra deslizandose
+            ctx.save(); ctx.translate(ANCHO * (1 - Math.min(1, q)), 0); ctx.beginPath(); ctx.rect(0, 0, ANCHO, ALTO); ctx.clip();
+            this._cielo(ctx, BIOMAS[i + 1]); this._paisaje(ctx, BIOMAS[i + 1], ahora);
+            ctx.restore();
+        }
+        this._monstruos(ctx, pos);
         this._heli(ctx, bioma);
         this._textos(ctx);
         const b = Math.min(30, this.t);                          // barras de cine
@@ -4186,28 +4196,32 @@ class CreditosFinales {
         }
     }
 
-    _pass(ctx) {                                                  // los monstruos del viaje, cada uno con su paso
-        for (const m of this.pass) {
-            ctx.save(); ctx.translate(m.x, SUELO_Y);
-            const s = Math.sin(m.f);
-            if (m.tipo === "zombi") {                             //	arrastre lento con vaiven
-                ctx.rotate(s * 0.06); ctx.fillStyle = "#5d7048";
-                ctx.fillRect(-7, -30, 14, 22); ctx.beginPath(); ctx.arc(0, -34, 7, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = "#4a5c3a"; ctx.fillRect(-14, -26, 8, 4); ctx.fillRect(6, -26, 8, 4);
-                ctx.fillStyle = "#3a4a2c"; ctx.fillRect(-6, -8, 5, 8 + s * 2); ctx.fillRect(1, -8, 5, 8 - s * 2);
-            } else if (m.tipo === "corredor") {                   // inclinado, piernas de tijera
-                ctx.rotate(-0.3); ctx.fillStyle = "#7a4a4a";
-                ctx.fillRect(-6, -30, 12, 20); ctx.beginPath(); ctx.arc(2, -34, 6, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = "#5c3636"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(-8 + s * 8, 0); ctx.moveTo(0, -12); ctx.lineTo(8 - s * 8, 0); ctx.stroke();
-            } else {                                              // musculoso: rebote pesado con aplasto
-                const aplasto = 1 - Math.abs(s) * 0.08;
-                ctx.scale(2 - aplasto, aplasto); ctx.fillStyle = "#7a5a3a";
-                ctx.fillRect(-11, -36, 22, 28); ctx.beginPath(); ctx.arc(0, -40, 8, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = "#5c4429"; ctx.fillRect(-16, -32, 6, 16); ctx.fillRect(10, -32, 6, 16);
-                ctx.fillRect(-8, -8, 7, 8); ctx.fillRect(1, -8, 7, 8);
-            }
-            ctx.restore();
+    mover(m, i) {                                                 // ciclo de ataque del elenco (idea de Claude, pulida por el frances)
+        const z = m.z, c = (this.t + i * 47) % 180;
+        const fase = (estado, desde, dur) => { z.estado = estado; z.tTotal = dur; z.t = dur - (c - desde); };
+        let v = 1.6, salto = 0, rot = 0;
+        z.mirando = z.dir = 1;
+        if (z.tipo === "corredor") v = 3;
+        else if (z.tipo === "nino") { v = 2.6; salto = Math.abs(Math.sin(this.t * 0.08 + i)) * 55; }          // brinca mientras corre
+        else if (z.tipo === "jefe") { if (c < 120) z.estado = "caminando"; else if (c < 150) fase("preparar", 120, 30); else fase("estocada", 150, 30); }
+        else if (z.tipo === "jefe_musculoso") { z.estado = c < 120 ? "caminando" : "embistiendo"; z.dirCarga = 1; if (c >= 120) v = 4; }
+        else if (z.tipo === "abuelo") { v = 1; if (c < 110) z.estado = "caminando"; else if (c < 145) fase("preparar", 110, 35); else fase("golpe", 145, 35); }
+        else if (z.tipo === "diederzeit") { if (c < 110) z.estado = "caminando"; else if (c < 150) fase("alzar", 110, 40); else fase("embestida", 150, 30); }
+        else if (z.tipo === "firedemon") {                        // voltereta: salto con giro de 360 grados
+            z.estado = "caminando"; z.charco = null; z.envenenado = true; z.hundido = 0;   // orden del Jefe: NUNCA abre grieta
+            if (c > 120) { const r = (c - 120) / 60; salto = Math.sin(r * Math.PI) * 110; rot = r * Math.PI * 2; }
+            z.arco = salto; z.rot = rot;
         }
+        m.x += v * this.rapido; if (m.x > ANCHO + 120) m.x -= 1600;
+        z.x = m.x; z.y = SUELO_Y - z.alto - salto;
+    }
+
+    _monstruos(ctx, pos) {                                        // el elenco real del juego, en plena funcion
+        const al = Math.max(0, Math.min(1, (2.9 - pos) * 10));    // se despiden al llegar a la muralla
+        if (al <= 0) return;
+        ctx.save(); ctx.globalAlpha = al;
+        for (const m of this.monstruos) if (m.x > -150 && m.x < ANCHO + 100) m.z.dibujar(ctx);
+        ctx.restore();
     }
 
     _heli(ctx, bioma) {
@@ -4220,34 +4234,38 @@ class CreditosFinales {
     }
 
     _textos(ctx) {
-        let y = this.scroll;
+        let y = this.scroll, n = 0;
         ctx.textAlign = "center";
         for (const b of this.contenido) {
+            const x = ANCHO / 2 + Math.sin(this.t * 0.04 + n * 0.6) * 7;   // bamboleo de Claude: cada linea nada
+            n++;
             if (y > -170 && y < ALTO + 70) {
                 if (b.tipo === "titulo") {
-                    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 17px Arial"; ctx.fillText("E S C A P A S T E   D E   L A   P A N D E M I A", ANCHO / 2, y);
+                    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 17px Arial"; ctx.fillText("E S C A P A S T E   D E   L A   P A N D E M I A", x, y);
                     ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 58px Arial";
-                    ctx.strokeText("THE MONSTER", ANCHO / 2, y + 58); 
+                    ctx.strokeText("THE MONSTER", x, y + 58); 
                     const g = ctx.createLinearGradient(0, y + 8, 0, y + 60); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
-                    ctx.fillStyle = g; ctx.fillText("THE MONSTER", ANCHO / 2, y + 58);
+                    ctx.fillStyle = g; ctx.fillText("THE MONSTER", x, y + 58);
                 } else if (b.tipo === "sub") {
-                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial"; ctx.fillText("C R É D I T O S   F I N A L E S", ANCHO / 2, y);
+                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial"; ctx.fillText("C R É D I T O S   F I N A L E S", x, y);
+                } else if (b.tipo === "narrativa") {                      // el cuento de entrada (injerto de Claude)
+                    ctx.fillStyle = "#fff"; ctx.font = "italic 18px Georgia"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "seccion") {
-                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 21px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
-                    ctx.strokeStyle = "rgba(255,215,0,0.4)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ANCHO / 2 - 160, y + 10); ctx.lineTo(ANCHO / 2 + 160, y + 10); ctx.stroke();
+                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 21px Arial"; ctx.fillText(b.txt, x, y);
+                    ctx.strokeStyle = "rgba(255,215,0,0.4)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 160, y + 10); ctx.lineTo(x + 160, y + 10); ctx.stroke();
                 } else if (b.tipo === "item") {
-                    ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "frees") {
-                    ctx.fillStyle = "#c6d2e0"; ctx.font = "16px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.fillStyle = "#c6d2e0"; ctx.font = "16px Arial"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "grande") {
                     ctx.lineJoin = "round"; ctx.lineWidth = 6; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 34px Arial";
-                    ctx.strokeText(b.txt, ANCHO / 2, y); ctx.fillStyle = "#ffe9a8"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.strokeText(b.txt, x, y); ctx.fillStyle = "#ffe9a8"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "corazon") {
-                    ctx.fillStyle = "#ff8aa8"; ctx.font = "bold 20px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.fillStyle = "#ff8aa8"; ctx.font = "bold 20px Arial"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "hecho") {
-                    ctx.fillStyle = "#8fa3b8"; ctx.font = "17px Arial"; ctx.fillText(b.txt, ANCHO / 2, y);
+                    ctx.fillStyle = "#8fa3b8"; ctx.font = "17px Arial"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "logos") {
-                    const xs = [ANCHO / 2 - 240, ANCHO / 2, ANCHO / 2 + 240], nombres = ["Claude", "DeepSeek", "Mistral AI"];
+                    const xs = [x - 240, x, x + 240], nombres = ["Claude", "DeepSeek", "Mistral AI"];
                     this._logoClaude(ctx, xs[0], y - 8);
                     this._logoDeep(ctx, xs[1], y - 8);
                     this._logoMistral(ctx, xs[2], y - 8);
@@ -4293,8 +4311,9 @@ class CreditosFinales {
         ctx.strokeText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
         const g = ctx.createLinearGradient(0, 130, 0, 175); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
         ctx.fillStyle = g; ctx.fillText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
-        ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText("THE MONSTER 1.0.0 — de Venezuela para el mundo, con guitarra propia", ANCHO / 2, 225);
-        ctx.fillStyle = "#ff8aa8"; ctx.font = "24px Arial"; ctx.fillText("❤", ANCHO / 2, 270);
+        ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText("THE MONSTER 1.0.0 — de Venezuela, solo Venezuela y ya", ANCHO / 2, 225);
+        ctx.fillStyle = "#9fb3c8"; ctx.font = "italic 17px Georgia"; ctx.fillText("Tras el muro estás a salvo... por ahora.", ANCHO / 2, 258);   // la linea de Claude
+        ctx.fillStyle = "#ff8aa8"; ctx.font = "24px Arial"; ctx.fillText("❤", ANCHO / 2, 296);
         if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText("Clic o 'R' para volver a jugar", ANCHO / 2, 350); }
     }
 }
@@ -4615,7 +4634,7 @@ function dibujar() {
         else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
-    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.4 CREDITOS (el viaje de vuelta a casa; si no lees 1.0.4 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.5 CREDITOS v2 (elenco real + biomas deslizantes; si no lees 1.0.5 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
         "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
