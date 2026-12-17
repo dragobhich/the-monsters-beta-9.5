@@ -446,6 +446,7 @@ const BESTIARIO = [
 ];
 function besBajas(id) { return (PROGRESO.bes && PROGRESO.bes[id]) || 0; }
 function besMatar(id) {   // enganchado a matar(z) y al rescate del heli: ficha + contador + autoguardado
+    if (id === "jefe") id = "rosa"; else if (id === "jefe_musculoso") id = "musculoso";   // HOTFIX: los jefes tienen tipo interno distinto del id de ficha (por eso no contaban)
     if (!BESTIARIO.some((q) => q.id === id)) return;
     PROGRESO.bes = PROGRESO.bes || {};
     PROGRESO.bes[id] = (PROGRESO.bes[id] || 0) + 1;
@@ -1020,7 +1021,7 @@ class Carrera {
             for (const m of this.enems) {
                 const z = m.z;
                 if (b.x > z.x && b.x < z.x + z.ancho && b.y > z.y && b.y < z.y + z.alto) {
-                    z.hp -= 34 * AK_NIVEL(this.zona); b.vida = 0; if (!z.esJefe) z.x += 3;   // retroceso del balazo
+                    z.hp -= 34 * AK_NIVEL(this.zona); b.vida = 0; if (!z.esJefe) z.x += 3; if (z.hp <= 0) besMatar(z.tipo);   // HOTFIX: el Corredor tambien cuenta bajas en el bestiario
                     for (let i = 0; i < 4; i++) this.sangre.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2.5, v: 1 });
                     break;
                 }
@@ -5835,7 +5836,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.6.2 LORE REAL (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.6.3 HOTFIX BESTIARIO (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
