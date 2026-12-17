@@ -5846,7 +5846,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.9.0 RETRATOS", 14, 36);   // si no lees 1.0.9.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.10.0 CABALLERO", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -6026,7 +6026,8 @@ const SK_EN = {
 "Demonio de Bolsillo": ["Pocket Demon", "Flame burst when hit", "Punishes contact", "Low HP"],
 "Guardian del Parque": ["Park Keeper", "+15% with shotgun", "Mid tank", "No mobility"],
 "Fantasma de la Fruteria": ["Grocery Ghost", "Dodges one hit every 10 s", "Magic dodge", "Low damage"],
-"El Elegido del Jefe": ["The Boss's Chosen One", "+10% to everything", "Well-rounded stats", "No grenades"]
+"El Elegido del Jefe": ["The Boss's Chosen One", "+10% to everything", "Well-rounded stats", "No grenades"],
+"Caballero": ["Knight", "Sword: click to attack (50 damage)", "Huge HP", "Very slow, no guns or explosives"]
 };
 const skT = (s, i) => { const e = CFG.idioma === "en" && SK_EN[s[0]]; return e ? e[i === 0 ? 0 : i === 4 ? 1 : i === 5 ? 2 : 3] : s[i]; };
 
@@ -6518,6 +6519,60 @@ window.addEventListener("keydown", (e) => {
     e.stopPropagation();
     if (e.key === "Escape") verCat = null;
 }, true);
+
+// ==================== Caballero.js ====================
+// Extra de Claude, integrado por el frances (con correcciones: retrato respeta variante y candado)
+SKINS.push(["Caballero", 500, 0.5, 0, "Espada: clic para atacar (50 de daño)", "Vida enorme", "Muy lento, sin armas de fuego ni explosivos", 60000, { caballero: 1 }]);
+
+(function () {
+    const P = Jugador.prototype, o = {};
+    for (const n of ["disparar", "recargar", "dibujar"]) o[n] = P[n];
+
+    P.recargar = function () { if (!SK.caballero) o.recargar.call(this); };
+
+    P.disparar = function () {
+        if (!SK.caballero) return o.disparar.call(this);
+        const ahora = performance.now();
+        if (this.congelado > 0 || ahora - this.ultimoDisparo < 450) return;
+        this.ultimoDisparo = ahora;
+        const d = this.mirandoDerecha ? 1 : -1;
+        golpear((z) => (z.cx - this.centroX) * d > -15 && Math.abs(z.cx - this.centroX) < 65 + z.ancho / 2
+            && z.y < this.y + this.alto && z.y + z.alto > this.y - 40, 50);
+        efectos.particula(this.centroX + d * 55, this.centroY, "#e8eef7", 5);
+    };
+
+    P.dibujar = function (c) {
+        if (!SK.caballero) return o.dibujar.call(this, c);
+        const oculta = this.armaOculta;
+        this.armaOculta = true; o.dibujar.call(this, c); this.armaOculta = oculta;
+
+        const ag = this.agachado;
+        c.save(); c.translate(this.x + this.ancho / 2, this.y + this.alto / 2); c.scale(this.mirandoDerecha ? 1 : -1, 1);
+        c.fillStyle = gv(c, -13, 0, 13, 0, "#e4e9f0", "#6b7484");                      // armadura y casco
+        c.fillRect(-13, -10, 26, ag ? 13 : 24); c.fillRect(-10, ag ? -25 : -31, 20, ag ? 17 : 23);
+        c.fillStyle = "#15171c"; c.fillRect(-3, ag ? -18 : -22, 13, 3);                 // visor
+        c.fillStyle = "#c62828";                                                        // penacho y cruz
+        poli(c, [[2, ag ? -25 : -31], [-14, ag ? -32 : -40], [-6, ag ? -23 : -29]]); c.fill();
+        c.fillRect(-2, -8, 4, ag ? 9 : 16); c.fillRect(-7, -4, 14, 4);
+
+        if (!oculta) {                                                                  // espada
+            const p = (performance.now() - this.ultimoDisparo) / 200, a = Math.asin(Math.sin(this.angulo));
+            c.translate(6, this.centroY - this.y - this.alto / 2);
+            c.rotate(p < 1 ? a - 1.6 + 2.5 * p : a - 0.8);
+            if (p < 1) { c.strokeStyle = "rgba(220,235,255,0.55)"; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 44, -1.4 * p, 0); c.stroke(); }
+            c.fillStyle = "#5a3b1d"; c.fillRect(-2, -2.5, 11, 5);
+            c.fillStyle = "#ffd700"; c.fillRect(9, -9, 4, 18);
+            c.fillStyle = "#e8eef7"; poli(c, [[13, -4], [50, -3], [60, 0], [50, 3], [13, 4]]); c.fill();
+            c.fillStyle = "#9aa4b2"; c.beginPath(); c.arc(3, 0, 4.5, 0, Math.PI * 2); c.fill();
+        }
+        c.restore();
+    };
+
+    const lg = lanzarGranada; lanzarGranada = () => { if (!SK.caballero) lg(); };
+    const da = dibujarArmas; dibujarArmas = (c, j, m2) => { if (!SK.caballero) da(c, j, m2); };
+    const ret = retrato, tono = colores(SKINS.length - 1)[0];
+    retrato = (x, y, c1, c2, piel, v = 0, bl = false) => c1 === tono ? ret(x, y, "#9aa4b2", "#c62828", "#cfd6e0", v, bl) : ret(x, y, c1, c2, piel, v, bl);
+})();
 
 let acum = 0;
 function bucle() {
