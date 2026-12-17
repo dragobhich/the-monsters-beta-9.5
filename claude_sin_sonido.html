@@ -243,39 +243,81 @@ function abrirManual() {                                       // abre el libro 
     zombiManual.estado = "caminando"; zombiManual.dir = 1;
 }
 function cerrarManual() { manualAbierto = false; }
-function keycapManual(c, x, y, txt) {                          // tecla dibujada estilo keycap (devuelve el ancho)
+function keycapManual(c, x, y, txt) {                          // tecla keycap 3D: sombra base, cuerpo con degradado y brillo (devuelve el ancho)
     const w = Math.max(24, 14 + txt.length * 8);
-    c.fillStyle = "#2b2b2b"; c.strokeStyle = "#555"; c.lineWidth = 1;
-    redondo(c, x, y - 15, w, 19, 4); c.fill(); c.stroke();
+    c.fillStyle = "#141414"; redondo(c, x, y - 14, w, 19, 4); c.fill();      // sombra de profundidad
+    const kg = c.createLinearGradient(0, y - 16, 0, y + 3);
+    kg.addColorStop(0, "#3d3d3d"); kg.addColorStop(1, "#202020");
+    c.fillStyle = kg; redondo(c, x, y - 16, w, 19, 4); c.fill();
+    c.strokeStyle = "#5a5a5a"; c.lineWidth = 1; redondo(c, x, y - 16, w, 19, 4); c.stroke();
+    c.fillStyle = "rgba(255,255,255,0.14)"; redondo(c, x + 2, y - 14, w - 4, 7, 3); c.fill();   // brillo superior
     c.fillStyle = "#fff6b8"; c.font = "bold 12px Arial"; c.textAlign = "center";
-    c.fillText(txt, x + w / 2, y - 1);
+    c.fillText(txt, x + w / 2, y - 2);
     return w;
 }
-function miniSoldado(c, x, y, o) {                             // soldadito de las fotos (y = pies)
+function miniSoldado(c, x, y, o) {                             // soldadito de las fotos con sombreado, botas y mochila (y = pies)
     o = o || {};
-    const ag = o.agachado ? 9 : 0, dir = o.dir || 1;
-    c.save(); c.translate(x, y);
-    c.fillStyle = "#4b5320";                                     // piernas
-    if (o.piernas === 1) { c.fillRect(-9, -14 - ag, 7, 14 + ag); c.fillRect(3, -10 - ag, 7, 10 + ag); }
-    else if (o.piernas === 2) { c.fillRect(-11, -13 - ag, 7, 13 + ag); c.fillRect(5, -13 - ag, 7, 13 + ag); }
-    else { c.fillRect(-8, -14 - ag, 6, 14 + ag); c.fillRect(3, -14 - ag, 6, 14 + ag); }
-    c.fillStyle = "#3d4a24"; c.fillRect(-11, -30 - ag, 22, 17);  // torso
-    c.fillStyle = "#f1c27d"; c.fillRect(-6, -40 - ag, 12, 11);   // cabeza
-    c.fillStyle = "#8b1a1a"; c.fillRect(-8, -44 - ag, 16, 5);    // banda roja
-    c.fillStyle = "#000"; c.fillRect(dir > 0 ? 0 : -4, -37 - ag, 4, 3);      // ojo
-    if (o.arma) { c.fillStyle = "#222"; c.fillRect(dir > 0 ? 4 : -22, -26 - ag, 18, 4); }    // rifle
-    if (o.flash) { c.fillStyle = "#ffd54f"; c.beginPath(); c.arc(dir > 0 ? 25 : -25, -24 - ag, 5, 0, Math.PI * 2); c.fill(); }   // fogonazo
+    const ag = o.agachado ? 9 : 0;
+    c.save(); c.translate(x, y); c.scale(o.dir || 1, 1);
+    const pierna = (px2, alto) => {
+        const pg = c.createLinearGradient(px2, 0, px2 + 7, 0);
+        pg.addColorStop(0, "#5a6428"); pg.addColorStop(1, "#3d4a24");
+        c.fillStyle = pg; c.fillRect(px2, -14 - ag, 7, alto);
+        c.fillStyle = "#15150f"; c.fillRect(px2 - 1, -3, 9, 3);               // bota
+    };
+    if (o.piernas === 1) { pierna(-9, 14 + ag); pierna(3, 10 + ag); }
+    else if (o.piernas === 2) { pierna(-11, 13 + ag); pierna(5, 13 + ag); }
+    else { pierna(-8, 14 + ag); pierna(3, 14 + ag); }
+    const tg = c.createLinearGradient(0, -30 - ag, 0, -13 - ag);
+    tg.addColorStop(0, "#4a5528"); tg.addColorStop(1, "#333d1e");
+    c.fillStyle = tg; c.fillRect(-11, -30 - ag, 22, 17);                     // torso
+    c.strokeStyle = "rgba(0,0,0,0.35)"; c.lineWidth = 1; c.strokeRect(-11, -30 - ag, 22, 17);
+    c.fillStyle = "#2b3217"; c.fillRect(-14, -28 - ag, 4, 12);               // mochila
+    c.strokeStyle = "rgba(0,0,0,0.4)"; c.strokeRect(-14, -28 - ag, 4, 12);
+    c.fillStyle = "#141414"; c.fillRect(-11, -17 - ag, 22, 3);               // cinturon
+    c.fillStyle = "#c9a227"; c.fillRect(-2, -17 - ag, 4, 3);                 // hebilla
+    const cg = c.createLinearGradient(0, -40 - ag, 0, -29 - ag);
+    cg.addColorStop(0, "#f4c894"); cg.addColorStop(1, "#d9a86e");
+    c.fillStyle = cg; c.fillRect(-6, -40 - ag, 12, 11);                      // cara
+    c.fillStyle = "#6b0a0a"; c.fillRect(-8, -44 - ag, 16, 5);                // banda roja
+    c.fillStyle = "#3d0808"; c.fillRect(-10, -44 - ag, 16, 2);
+    c.fillStyle = "#000"; c.fillRect(2, -37 - ag, 4, 3);                     // ojo
+    if (o.arma) {                                                            // rifle con culata y mira
+        c.fillStyle = "#2e2e2e"; c.fillRect(4, -26 - ag, 14, 4);
+        c.fillStyle = "#4a3a20"; c.fillRect(5, -24 - ag, 4, 6);
+        c.fillStyle = "#1a1a1a"; c.fillRect(16, -28 - ag, 3, 3);
+    }
+    if (o.flash) {                                                           // fogonazo radial
+        const fg = c.createRadialGradient(26, -25 - ag, 1, 26, -25 - ag, 9);
+        fg.addColorStop(0, "#fff8d0"); fg.addColorStop(0.5, "#ffd54f"); fg.addColorStop(1, "rgba(255,170,40,0)");
+        c.fillStyle = fg; c.beginPath(); c.arc(26, -25 - ag, 9, 0, Math.PI * 2); c.fill();
+    }
     c.restore();
 }
-function fotoManual(c, id, x, y, w, h, lbl) {                  // "polaroid": quieta hasta que le das clic y se vuelve viva
+function fotoManual(c, id, x, y, w, h, lbl) {                  // polaroid con cinta, sombra, skyline y grano (clic = se vuelve viva)
     const on = manualDemos[id], t = manualT;
+    c.fillStyle = "rgba(0,0,0,0.18)"; c.fillRect(x - 1, y + 3, w + 5, h + 4); // sombra proyectada
     c.fillStyle = on ? "rgba(255,215,0,0.12)" : "rgba(0,0,0,0.08)"; c.fillRect(x - 3, y - 3, w + 6, h + 6);
+    const pg = c.createLinearGradient(0, y, 0, y + h);
+    pg.addColorStop(0, on ? "#fffef6" : "#ece3cb"); pg.addColorStop(1, on ? "#f1e9d0" : "#dcd1b5");
+    c.fillStyle = pg; c.fillRect(x, y, w, h);
     c.strokeStyle = on ? "#ffd700" : "#8a7a5a"; c.lineWidth = on ? 2.5 : 1.5; c.strokeRect(x, y, w, h);
-    c.fillStyle = on ? "#fffdf0" : "#e6dcc2"; c.fillRect(x, y, w, h);        // papel de la foto
+    c.fillStyle = "rgba(222,212,172,0.8)";                                     // cinta adhesiva en las esquinas
+    c.save(); c.translate(x + 3, y - 1); c.rotate(-0.35); c.fillRect(-10, -3, 20, 7); c.restore();
+    c.save(); c.translate(x + w - 3, y - 1); c.rotate(0.35); c.fillRect(-10, -3, 20, 7); c.restore();
     c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
     const esc = h - 18, piso = y + esc - 10, cxm = x + w / 2;
-    c.fillStyle = on ? "#cfe0ef" : "#d8d2c0"; c.fillRect(x, y, w, esc);      // cielo de la escena
-    c.fillStyle = on ? "#6a7a4a" : "#a8a08a"; c.fillRect(x, piso, w, 10);    // suelo de la escena
+    const sg = c.createLinearGradient(0, y, 0, piso);                          // cielo con degradado
+    sg.addColorStop(0, on ? "#a9c9e4" : "#d8d2c0"); sg.addColorStop(1, on ? "#e6f1fa" : "#e5dcc6");
+    c.fillStyle = sg; c.fillRect(x, y, w, esc - 10);
+    c.fillStyle = on ? "rgba(96,116,136,0.35)" : "rgba(140,135,115,0.4)";      // skyline lejano dentro de la foto
+    for (let bx2 = x + 4; bx2 < x + w - 10; bx2 += 16 + ruido(bx2, 7) * 12) {
+        const bh2 = 20 + ruido(bx2, 3) * 22;
+        c.fillRect(bx2, piso - bh2, 11, bh2);
+    }
+    const gg = c.createLinearGradient(0, piso, 0, piso + 10);
+    gg.addColorStop(0, on ? "#7a8c52" : "#a8a08a"); gg.addColorStop(1, on ? "#5c6e3e" : "#8a826e");
+    c.fillStyle = gg; c.fillRect(x, piso, w, 10);                              // suelo con degradado
     if (on) {
         if (id === "mover") {
             const dx = Math.sin(t * 0.05) * (w / 2 - 26);
@@ -287,28 +329,40 @@ function fotoManual(c, id, x, y, w, h, lbl) {                  // "polaroid": qu
         } else if (id === "agachar") {
             const ag = (t % 80) < 40;
             miniSoldado(c, cxm, piso - 2, { piernas: 0, agachado: ag });
-            if (ag) { c.fillStyle = "#ffd54f"; c.beginPath(); c.arc(cxm + 22, piso - 6, 4, 0, Math.PI * 2); c.fill(); }   // el item recogido
+            if (ag) { const ig = c.createRadialGradient(cxm + 22, piso - 6, 0, cxm + 22, piso - 6, 6); ig.addColorStop(0, "#ffe9a8"); ig.addColorStop(1, "rgba(255,180,40,0)"); c.fillStyle = ig; c.beginPath(); c.arc(cxm + 22, piso - 6, 6, 0, Math.PI * 2); c.fill(); }
         } else if (id === "dash") {
             const p = (t % 50) / 50, dx = -w / 2 + 22 + p * (w - 44);
-            for (let g = 3; g >= 1; g--) { c.globalAlpha = 0.3 - g * 0.07; miniSoldado(c, cxm + dx - g * 13, piso - 2, { piernas: 2 }); }
+            for (let g2 = 3; g2 >= 1; g2--) { c.globalAlpha = 0.3 - g2 * 0.07; miniSoldado(c, cxm + dx - g2 * 13, piso - 2, { piernas: 2 }); }
             c.globalAlpha = 1;
             miniSoldado(c, cxm + dx, piso - 2, { piernas: 2 });
             c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = 1.5;
-            for (let i = 0; i < 3; i++) { const ly = piso - 12 - i * 9; c.beginPath(); c.moveTo(cxm + dx - 20, ly); c.lineTo(cxm + dx - 38, ly); c.stroke(); }
+            for (let i2 = 0; i2 < 3; i2++) { const ly = piso - 12 - i2 * 9; c.beginPath(); c.moveTo(cxm + dx - 20, ly); c.lineTo(cxm + dx - 38, ly); c.stroke(); }
+            if (p > 0.1 && p < 0.9) { c.fillStyle = "rgba(160,150,120,0.35)"; c.beginPath(); c.arc(cxm + dx - 16, piso - 2, 3 + p * 3, 0, Math.PI * 2); c.fill(); }   // polvo del dash
         } else if (id === "disparo") {
             miniSoldado(c, cxm - 20, piso - 2, { piernas: 0, arma: true, flash: t % 40 < 8 });
-            if (t % 40 < 24) { c.fillStyle = "#ffd54f"; c.fillRect(cxm + 6, piso - 26, 14, 3); }     // bala en vuelo
+            if (t % 40 < 24) { c.fillStyle = "#ffd54f"; c.fillRect(cxm + 6, piso - 26, 14, 3); c.fillStyle = "rgba(255,213,79,0.3)"; c.fillRect(cxm + 6, piso - 27, 14, 5); }
         } else if (id === "granada") {
             const p = (t % 90) / 90, gx = cxm - 30 + p * 60, gy = piso - 12 - Math.sin(p * Math.PI) * 42;
-            if (p < 0.85) { c.fillStyle = "#3a4a2a"; c.beginPath(); c.arc(gx, gy, 5, 0, Math.PI * 2); c.fill(); }
-            else { const q = (p - 0.85) / 0.15; c.fillStyle = "rgba(255," + (140 + (80 * q | 0)) + ",40," + (1 - q).toFixed(2) + ")"; c.beginPath(); c.arc(cxm + 30, piso - 14, 6 + q * 18, 0, Math.PI * 2); c.fill(); }
+            if (p < 0.85) {
+                c.fillStyle = "#3a4a2a"; c.beginPath(); c.arc(gx, gy, 5, 0, Math.PI * 2); c.fill();
+                c.strokeStyle = "rgba(60,80,50,0.4)"; c.lineWidth = 1; c.beginPath(); c.moveTo(gx, gy - 5); c.lineTo(gx - 4 - p * 14, piso - 2); c.stroke();   // estela
+            } else {
+                const q = (p - 0.85) / 0.15, eg = c.createRadialGradient(cxm + 30, piso - 14, 1, cxm + 30, piso - 14, 6 + q * 18);
+                eg.addColorStop(0, "rgba(255,248,208," + (1 - q).toFixed(2) + ")"); eg.addColorStop(0.6, "rgba(255," + (150 + (70 * q | 0)) + ",40," + (0.9 - q).toFixed(2) + ")"); eg.addColorStop(1, "rgba(200,80,20,0)");
+                c.fillStyle = eg; c.beginPath(); c.arc(cxm + 30, piso - 14, 6 + q * 18, 0, Math.PI * 2); c.fill();
+            }
         }
-    } else {                                                     // foto quieta: soldadito congelado + icono de play
+    } else {                                                     // foto quieta: soldadito congelado + icono de play con halo
         miniSoldado(c, cxm, piso - 2, { piernas: 0 });
         c.fillStyle = "rgba(0,0,0,0.45)"; c.beginPath(); c.arc(cxm, piso - 26, 11, 0, Math.PI * 2); c.fill();
         c.fillStyle = "#ffe9a8"; c.beginPath(); c.moveTo(cxm - 4, piso - 32); c.lineTo(cxm + 6, piso - 26); c.lineTo(cxm - 4, piso - 20); c.closePath(); c.fill();
+        c.strokeStyle = "rgba(255,233,168,0.4)"; c.lineWidth = 1.5; c.beginPath(); c.arc(cxm, piso - 26, 14, 0, Math.PI * 2); c.stroke();
     }
+    c.fillStyle = "rgba(120,100,70,0.25)";                       // grano de pelicula
+    for (let i2 = 0; i2 < 14; i2++) c.fillRect(x + ruido(i2 * 3.1, w) * (w - 4), y + ruido(i2, h) * (esc - 14), 2, 2);
     c.restore();
+    c.strokeStyle = "rgba(120,100,70,0.5)"; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x + 8, y + h - 16); c.lineTo(x + w - 8, y + h - 16); c.stroke();     // linea del pie de foto
     c.fillStyle = on ? "#7a5a10" : "#6a5a3a"; c.font = "bold 11px Arial"; c.textAlign = "center";
     c.fillText((on ? "\u25cf " : "\u25b6 ") + lbl, x + w / 2, y + h - 5);
     MANUAL_ZONAS.push({ x: x - 3, y: y - 3, w: w + 6, h: h + 6, accion: () => { manualDemos[id] = !manualDemos[id]; } });
@@ -352,10 +406,16 @@ function paginaManual2(px, py, pw) {                           // C\u00d3MO PELE
     const fy = py + 212, fh = 92;
     fotoManual(ctx, "disparo", px + 12, fy, 190, fh, T("fotoDisparo"));
     fotoManual(ctx, "granada", px + 212, fy, 190, fh, T("fotoGranada"));
-    const zx = px + 422, zw = 214, zh = fh;                    // marco del EJEMPLAR DE MUESTRA: un zombi real caminando
+    const zx = px + 422, zw = 214, zh = fh;                    // VITRINA DEL EJEMPLAR: marco con remaches, regla y vidrio
+    ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(zx + 3, fy + 3, zw, zh);
+    ctx.fillStyle = "#241c14"; ctx.fillRect(zx - 3, fy - 3, zw + 6, zh + 6);
     ctx.fillStyle = "#1a1410"; ctx.fillRect(zx, fy, zw, zh);
     ctx.save(); ctx.beginPath(); ctx.rect(zx, fy, zw, zh); ctx.clip();
-    ctx.fillStyle = "#22301f"; ctx.fillRect(zx, fy, zw, zh - 16);
+    const vg = ctx.createLinearGradient(0, fy, 0, fy + zh);
+    vg.addColorStop(0, "#2a3a26"); vg.addColorStop(1, "#1c281a");
+    ctx.fillStyle = vg; ctx.fillRect(zx, fy, zw, zh - 16);
+    ctx.fillStyle = "rgba(255,140,140,0.55)";                  // regla de medicion del especimen
+    for (let m2 = 0; m2 < 5; m2++) { const my = fy + 10 + m2 * ((zh - 34) / 4); ctx.fillRect(zx + 5, my, m2 % 2 ? 5 : 9, 1.5); }
     ctx.fillStyle = "#3a3226"; ctx.fillRect(zx, fy + zh - 16, zw, 16);
     if (zombiManual) {
         const z = zombiManual;
@@ -364,8 +424,13 @@ function paginaManual2(px, py, pw) {                           // C\u00d3MO PELE
         z.y = fy + zh - 14 - z.alto;
         z.dibujar(ctx);
     }
+    ctx.fillStyle = "rgba(255,255,255,0.06)";                  // reflejo del vidrio de la vitrina
+    ctx.beginPath(); ctx.moveTo(zx, fy + zh * 0.6); ctx.lineTo(zx + zw * 0.45, fy); ctx.lineTo(zx + zw * 0.68, fy); ctx.lineTo(zx + zw * 0.23, fy + zh); ctx.lineTo(zx, fy + zh); ctx.closePath(); ctx.fill();
     ctx.restore();
+    ctx.fillStyle = "#5a4a3a";                                 // remaches de las esquinas
+    for (const [rx, ry] of [[zx + 4, fy + 4], [zx + zw - 7, fy + 4], [zx + 4, fy + zh - 7], [zx + zw - 7, fy + zh - 7]]) { ctx.beginPath(); ctx.arc(rx, ry, 2, 0, Math.PI * 2); ctx.fill(); }
     ctx.strokeStyle = "#8a1a1a"; ctx.lineWidth = 2; ctx.strokeRect(zx, fy, zw, zh);
+    ctx.fillStyle = "#0d0a08"; ctx.fillRect(zx + zw / 2 - 62, fy + zh - 12, 124, 10);   // placa de la etiqueta
     ctx.fillStyle = "#ff8a8a"; ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
     ctx.fillText(T("manualZombi"), zx + zw / 2, fy + zh - 4);
 }
@@ -390,18 +455,35 @@ function flechaManual(ax, ay, dir) {                           // flecha de pagi
     ctx.fillText(dir < 0 ? "\u25c0" : "\u25b6", ax, ay + 6);
     MANUAL_ZONAS.push({ x: ax - 22, y: ay - 20, w: 44, h: 40, accion: () => { manualPagina = Math.max(0, Math.min(2, manualPagina + dir)); } });
 }
-function dibujarManual() {                                     // el LIBRO: tapas de cuero, hojas visibles, 3 paginas
+function dibujarManual() {                                     // el LIBRO: cuero, hojas apiladas, cinta separadora y esquinas con remache
     manualT++; MANUAL_ZONAS.length = 0;
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     const bx = 150, by = 20, bw = 700, bh = 378, px = bx + 26, py = by + 26, pw = bw - 52, ph = bh - 72;
-    ctx.fillStyle = "#dccfa8"; ctx.fillRect(bx + 10, by + 10, bw, bh);       // bordes de las hojas (derecha/abajo)
+    ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(bx + 14, by + 14, bw, bh);              // sombra del libro
+    ctx.fillStyle = "#dccfa8"; ctx.fillRect(bx + 10, by + 10, bw, bh);                       // bordes de las hojas (derecha/abajo)
     ctx.fillStyle = "#efe4c8"; ctx.fillRect(bx + 5, by + 5, bw, bh);
-    ctx.fillStyle = "#4a2c14"; redondo(ctx, bx, by, bw, bh, 12); ctx.fill(); // tapa de cuero
+    ctx.strokeStyle = "rgba(150,125,85,0.6)"; ctx.lineWidth = 1;                             // hojas apiladas
+    for (let i = 1; i <= 3; i++) ctx.strokeRect(bx + 5 + i * 2, by + 5 + i * 2, bw - i * 4, bh - i * 4);
+    const cg2 = ctx.createLinearGradient(bx, by, bx + bw, by + bh);                          // cuero con brillo diagonal
+    cg2.addColorStop(0, "#553318"); cg2.addColorStop(0.5, "#4a2c14"); cg2.addColorStop(1, "#3a2210");
+    ctx.fillStyle = cg2; redondo(ctx, bx, by, bw, bh, 12); ctx.fill();
     ctx.fillStyle = "#5d3a1c"; redondo(ctx, bx + 5, by + 5, bw - 10, bh - 10, 9); ctx.fill();
     ctx.strokeStyle = "#8a6a3a"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
-    redondo(ctx, bx + 13, by + 13, bw - 26, bh - 26, 6); ctx.stroke(); ctx.setLineDash([]);   // costura del cuero
-    ctx.fillStyle = "#f3e9d2"; ctx.fillRect(px, py, pw, ph);                 // la hoja
-    ctx.fillStyle = "rgba(90,60,20,0.16)"; ctx.fillRect(px, py, 16, ph);     // sombra del lomo
+    redondo(ctx, bx + 13, by + 13, bw - 26, bh - 26, 6); ctx.stroke(); ctx.setLineDash([]);  // costura del cuero
+    ctx.fillStyle = "#2e1a0c";                                                               // protectores de esquina con remache de laton
+    for (const [cx2, cy2] of [[bx, by], [bx + bw, by], [bx, by + bh], [bx + bw, by + bh]]) {
+        ctx.beginPath(); ctx.arc(cx2, cy2, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#c9a227"; ctx.beginPath(); ctx.arc(cx2, cy2, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#2e1a0c";
+    }
+    ctx.fillStyle = "#f3e9d2"; ctx.fillRect(px, py, pw, ph);                                 // la hoja
+    const pg2 = ctx.createLinearGradient(px, 0, px + 90, 0);                                 // sombra del lomo con degradado
+    pg2.addColorStop(0, "rgba(90,60,20,0.22)"); pg2.addColorStop(1, "rgba(90,60,20,0)");
+    ctx.fillStyle = pg2; ctx.fillRect(px, py, 90, ph);
+    ctx.fillStyle = "#8a1a1a";                                                               // cinta separadora con punta en V
+    ctx.beginPath(); ctx.moveTo(bx + bw - 118, by + 5); ctx.lineTo(bx + bw - 94, by + 5); ctx.lineTo(bx + bw - 106, by + 44); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(60,40,10,0.35)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(bx + bw - 118, by + 5); ctx.lineTo(bx + bw - 106, by + 44); ctx.lineTo(bx + bw - 94, by + 5); ctx.stroke();
     ctx.fillStyle = "#4a2c14"; ctx.font = "bold 21px Arial"; ctx.textAlign = "center";
     ctx.fillText([T("manualPag1"), T("manualPag2"), T("manualPag3")][manualPagina], px + pw / 2 + 8, py + 34);
     ctx.strokeStyle = "#c9b98f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 40, py + 44); ctx.lineTo(px + pw - 40, py + 44); ctx.stroke();
@@ -412,20 +494,18 @@ function dibujarManual() {                                     // el LIBRO: tapa
     ctx.fillText((manualPagina + 1) + " / 3", bx + 96, by + bh - 24);
     if (manualPagina > 0) flechaManual(bx + 44, by + bh / 2, -1);
     if (manualPagina < 2) flechaManual(bx + bw - 44, by + bh / 2, 1);
-    const vx = bx + bw / 2 - 55, vy = by + bh - 42;                          // boton VOLVER
+    const vx = bx + bw / 2 - 55, vy = by + bh - 42;                                          // boton VOLVER
     const enc = jugador.mira.x >= vx && jugador.mira.x <= vx + 110 && jugador.mira.y >= vy && jugador.mira.y <= vy + 26;
     ctx.fillStyle = enc ? "rgba(255,215,0,0.15)" : "rgba(0,0,0,0.18)"; ctx.fillRect(vx, vy, 110, 26);
     ctx.strokeStyle = enc ? "#ffd700" : "#8a6a3a"; ctx.lineWidth = 2; ctx.strokeRect(vx, vy, 110, 26);
     ctx.fillStyle = enc ? "#ffd700" : "#f3e9d2"; ctx.font = "bold 13px Arial";
     ctx.fillText(T("manualVolver"), vx + 55, vy + 18);
     MANUAL_ZONAS.push({ x: vx, y: vy, w: 110, h: 26, accion: cerrarManual });
-    const kx = bx + bw - 152, ky = by + bh - 22;                             // recordatorio: ESC tambien cierra
+    const kx = bx + bw - 152, ky = by + bh - 22;                                             // recordatorio: ESC tambien cierra
     keycapManual(ctx, kx, ky, "ESC");
     ctx.fillStyle = "#dccfa8"; ctx.font = "11px Arial"; ctx.textAlign = "left";
     ctx.fillText(T("manualEsc"), kx + 46, ky - 2);
 }
-
-
 
 // ==================== settings.js ====================
 // settings.js
