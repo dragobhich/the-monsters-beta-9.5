@@ -123,6 +123,13 @@ const TXT = {
         corContinuar: "CONTINUAR", corMenu: "MEN\u00da PRINCIPAL", corPausaT: "PAUSA",
         corHint: "SALTA [W] \u00b7 DASH [SHIFT] \u00b7 AG\u00c1CHATE [S] \u00b7 LOS MUROS MATAN",
         corAvanza: "LA CIUDAD SOLO AVANZA: NUNCA PUEDES VOLVER",
+        histBoton: "HISTORIA", libHint: "\u25c0 \u25b6 hojear \u00b7 ESC cerrar", libFirma: "El Protagonista",
+        l1t: "EL INICIO", l1: "No s\u00e9 qu\u00e9 pas\u00f3. Dijeron que iban a dar la cura del c\u00e1ncer. Por suerte yo no ten\u00eda c\u00e1ncer... aunque solo fuera un vagabundo. Y de repente: el apocalipsis zombi. Eran zombis por todos lados. Tuve que refugiarme en una tienda.",
+        l2t: "LA RADIO", l2: "Consegu\u00ed suministros en un pueblo. En una vieja radio escuch\u00e9 que unos militares estaban rescatando gente y poni\u00e9ndolos dentro de muros. \u00a1MUROS TAN GRANDES! Para que no pasen esos zombis, claro... eso lo dijeron ya despu\u00e9s de un a\u00f1o.",
+        l3t: "EL VENDEDOR DE FRUTAS", l3: "Llegu\u00e9 a la ciudad y encontr\u00e9 a un chico que vend\u00eda frutas. Dec\u00eda que no me iba a dejar entrar porque no sabe si estoy infectado... y que mejor me daba frutas. Al final escap\u00e9 r\u00e1pido, y los zombis con asteroides rompieron la puerta del vendedor. Lamentable.",
+        l4t: "EL PARQUE", l4: "Pens\u00e9 que ir al parque me iba a ayudar. Vi... y no sirvi\u00f3 nada de eso. Hab\u00edan cosas peligrosas, y hab\u00eda un bicharraco hecho de materiales, un ni\u00f1o y un anciano. Aunque me pregunto qu\u00e9 era esa cosa de mineral.",
+        l5t: "EL PORTAL", l5: "Antes de llegar al centro de la ciudad vi a unos chicos haciendo magia, hablando de portales del m\u00e1s all\u00e1. No les di importancia. Pero ah\u00ed lo entend\u00ed: esos malditos activaron un portal del INFRAMUNDO. Deben ser est\u00fapidos o algo as\u00ed...",
+        l6t: "LA SALVACI\u00d3N", l6: "...En fin: \u00a1UN HELIC\u00d3PTERO! \u00a1MI SALVACI\u00d3N! Y aqu\u00ed termina mi historia. Si est\u00e1s leyendo esto, sobreviviste como yo.",
     },
     en: {
         config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
@@ -213,6 +220,13 @@ const TXT = {
         corContinuar: "RESUME", corMenu: "MAIN MENU", corPausaT: "PAUSED",
         corHint: "JUMP [W] \u00b7 DASH [SHIFT] \u00b7 DUCK [S] \u00b7 WALLS KILL",
         corAvanza: "THE CITY ONLY MOVES FORWARD: YOU CAN NEVER GO BACK",
+        histBoton: "STORY", libHint: "\u25c0 \u25b6 browse \u00b7 ESC close", libFirma: "The Protagonist",
+        l1t: "THE BEGINNING", l1: "I don't know what happened. They said they were going to release the cure for cancer. Luckily I didn't have cancer... even if I was just a homeless guy. And suddenly: the zombie apocalypse. They were zombies everywhere. I had to take shelter in a store.",
+        l2t: "THE RADIO", l2: "I got supplies in a village. On an old radio I heard that some soldiers were rescuing people and putting them inside walls. SUCH BIG WALLS! So those zombies couldn't get through, sure... they said that after a whole year.",
+        l3t: "THE FRUIT SELLER", l3: "I reached the city and found a guy selling fruit. He said he wouldn't let me in because he doesn't know if I'm infected... and that I'd better have some fruit. In the end I ran fast, and the zombies with asteroids broke the seller's door. Sad stuff.",
+        l4t: "THE PARK", l4: "I thought going to the park would help me. I looked... and none of that helped. There were dangerous things, and there was a beast made of materials, a kid and an old man. Though I wonder what that mineral thing was.",
+        l5t: "THE PORTAL", l5: "Before reaching the city center I saw some kids doing magic, talking about portals from the beyond. I didn't pay attention. But there I got it: those damn fools activated a portal to the UNDERWORLD. They must be stupid or something...",
+        l6t: "THE RESCUE", l6: "...Anyway: A HELICOPTER! MY SALVATION! And here my story ends. If you are reading this, you survived like me.",
     },
 };
 const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
@@ -281,7 +295,7 @@ function dibujarPausa() {
 
 function irAlMenu() {                                        // ESC en pausa o creditos: de vuelta al menu principal
     cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null;
-    teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false;
+    teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false; libretaAbierta = false;
     pararMusicaM1();
     try { heliSndBucle.pause(); } catch (e) {}
     menuSeccion = null; esperandoTecla = null; manualAbierto = false; modoJuego = null; carrera = null;   // PASO 4/5: sin modo ni corredor activo en el menu
@@ -299,6 +313,72 @@ function abrirManual() {                                       // abre el libro 
     zombiManual.estado = "caminando"; zombiManual.dir = 1;
 }
 function cerrarManual() { manualAbierto = false; }
+
+// ---------- La Libreta del Protagonista (PASO 6: libreta desgastada de anotar, orden del Jefe) ----------
+let libretaAbierta = false, libretaPagina = 0;
+const LIBRETA_PAGS = 6, LIBRETA_ZONAS = [];
+function abrirLibreta() { libretaAbierta = true; libretaPagina = 0; LIBRETA_ZONAS.length = 0; menuSeccion = null; manualAbierto = false; }
+function cerrarLibreta() { libretaAbierta = false; }
+function dibujarLibreta() {   // espiral metalica, papel manchado, letra de boligrafo: la libreta del vagabundo
+    ctx.fillStyle = "rgba(0,0,0,0.9)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    const NX = 190, NY = 34, NW = 620, NH = 382;
+    ctx.save(); ctx.translate(ANCHO / 2, NY + NH / 2); ctx.rotate(-0.006); ctx.translate(-ANCHO / 2, -(NY + NH / 2));   // colgada un pelo torcida
+    const cg = ctx.createLinearGradient(NX, NY, NX, NY + NH); cg.addColorStop(0, "#4a3624"); cg.addColorStop(0.5, "#5a4430"); cg.addColorStop(1, "#3c2b1c");
+    ctx.fillStyle = cg; redondo(ctx, NX, NY, NW, NH, 10); ctx.fill();
+    ctx.strokeStyle = "#241a10"; ctx.lineWidth = 3; redondo(ctx, NX, NY, NW, NH, 10); ctx.stroke();
+    ctx.strokeStyle = "rgba(190,160,110,0.35)"; ctx.lineWidth = 2;   // esquinas desgastadas
+    [[NX + 10, NY + 10], [NX + NW - 10, NY + 10], [NX + 10, NY + NH - 10], [NX + NW - 10, NY + NH - 10]].forEach(([wx, wy]) => { ctx.beginPath(); ctx.arc(wx, wy, 7, 0, Math.PI * 2); ctx.stroke(); });
+    const PX = NX + 62, PY = NY + 14, PW = NW - 84, PH = NH - 28;
+    const pg = ctx.createLinearGradient(PX, PY, PX, PY + PH); pg.addColorStop(0, "#f0e7cf"); pg.addColorStop(0.85, "#e8dcbc"); pg.addColorStop(1, "#ddd0ab");
+    ctx.fillStyle = pg; redondo(ctx, PX, PY, PW, PH, 4); ctx.fill();
+    ctx.strokeStyle = "rgba(120,100,60,0.30)"; ctx.lineWidth = 1;   // renglones
+    for (let ly = PY + 52; ly < PY + PH - 18; ly += 26) { ctx.beginPath(); ctx.moveTo(PX + 14, ly); ctx.lineTo(PX + PW - 14, ly); ctx.stroke(); }
+    ctx.strokeStyle = "rgba(192,90,74,0.55)"; ctx.lineWidth = 2;   // margen rojo
+    ctx.beginPath(); ctx.moveTo(PX + 44, PY + 8); ctx.lineTo(PX + 44, PY + PH - 8); ctx.stroke();
+    let sem = 1234 + libretaPagina * 77;   // manchas de cafe deterministicas (no bailan entre frames)
+    const rnd = () => { sem = (sem * 1103515245 + 12345) & 0x7fffffff; return sem / 0x7fffffff; };
+    for (let s2 = 0; s2 < 3; s2++) {
+        const sx = PX + 30 + rnd() * (PW - 60), sy = PY + 30 + rnd() * (PH - 60), sr = 8 + rnd() * 16;
+        ctx.fillStyle = "rgba(140,100,40," + (0.06 + rnd() * 0.08).toFixed(3) + ")";
+        ctx.beginPath(); ctx.ellipse(sx, sy, sr, sr * 0.7, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let r2 = 0; r2 < 9; r2++) {   // espiral metalica
+        const ry = NY + 26 + r2 * 42;
+        ctx.fillStyle = "#1a120a"; ctx.beginPath(); ctx.ellipse(NX + 52, ry, 5, 9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#9a9a92"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(NX + 52, ry, 11, Math.PI * 0.6, Math.PI * 1.9); ctx.stroke();
+        ctx.strokeStyle = "#5a5a52"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(NX + 52, ry, 11, Math.PI * 0.75, Math.PI * 1.6); ctx.stroke();
+    }
+    ctx.textAlign = "left"; ctx.fillStyle = "#7a3020"; ctx.font = "bold 16px Georgia";   // titulo de la pagina
+    ctx.fillText(T("l" + (libretaPagina + 1) + "t"), PX + 54, PY + 34);
+    ctx.strokeStyle = "rgba(122,48,32,0.5)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(PX + 54, PY + 40); ctx.lineTo(PX + 54 + ctx.measureText(T("l" + (libretaPagina + 1) + "t")).width, PY + 40); ctx.stroke();
+    ctx.fillStyle = "#2a3550"; ctx.font = "italic 16px Georgia";   // letra de boligrafo
+    const envolver = (txt, ancho) => { const pal = txt.split(" "), lin = []; let act = ""; for (const p of pal) { const pr = act ? act + " " + p : p; if (ctx.measureText(pr).width > ancho && act) { lin.push(act); act = p; } else act = pr; } if (act) lin.push(act); return lin; };
+    envolver(T("l" + (libretaPagina + 1)), PW - 96).forEach((L, i) => ctx.fillText(L, PX + 54, PY + 68 + i * 25));
+    if (libretaPagina === LIBRETA_PAGS - 1) {   // la firma del protagonista
+        ctx.textAlign = "right"; ctx.font = "italic 15px Georgia"; ctx.fillStyle = "#3a3020";
+        ctx.fillText("- " + T("libFirma"), PX + PW - 20, PY + PH - 34);
+        ctx.textAlign = "left";
+    }
+    ctx.textAlign = "center"; ctx.fillStyle = "#6a5a3a"; ctx.font = "bold 12px Arial";   // pie
+    ctx.fillText((libretaPagina + 1) + " / " + LIBRETA_PAGS, PX + PW / 2, PY + PH - 8);
+    LIBRETA_ZONAS.length = 0;
+    if (libretaPagina > 0) {
+        ctx.fillStyle = "rgba(122,48,32,0.8)"; ctx.font = "bold 26px Georgia"; ctx.fillText("\u25c0", PX - 34, PY + PH / 2);
+        LIBRETA_ZONAS.push({ x: PX - 56, y: PY + PH / 2 - 30, w: 48, h: 60, accion: () => { libretaPagina--; } });
+    }
+    if (libretaPagina < LIBRETA_PAGS - 1) {
+        ctx.fillStyle = "rgba(122,48,32,0.8)"; ctx.font = "bold 26px Georgia"; ctx.fillText("\u25b6", PX + PW - 8, PY + PH / 2);
+        LIBRETA_ZONAS.push({ x: PX + PW - 10, y: PY + PH / 2 - 30, w: 48, h: 60, accion: () => { libretaPagina++; } });
+    }
+    ctx.fillStyle = "#3a2a18"; ctx.font = "bold 18px Arial"; ctx.fillText("\u2715", NX + NW - 24, NY + 26);   // cerrar
+    LIBRETA_ZONAS.push({ x: NX + NW - 40, y: NY + 8, w: 34, h: 30, accion: () => cerrarLibreta() });
+    ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.font = "12px Arial";
+    ctx.fillText(T("libHint"), ANCHO / 2, NY + NH + 26);
+    ctx.restore();
+}
 function keycapManual(c, x, y, txt) {                          // tecla keycap 3D: sombra base, cuerpo con degradado y brillo (devuelve el ancho)
     const w = Math.max(24, 14 + txt.length * 8);
     c.fillStyle = "#141414"; redondo(c, x, y - 14, w, 19, 4); c.fill();      // sombra de profundidad
@@ -572,6 +652,7 @@ const ZONAS_MODOS = [];   // zonas de clic de los dos paneles nuevos (rectangulo
 
 function desbloquearInfinito() {   // al ganar la historia el sello se rompe (se guarda solo)
     if (!PROGRESO.infinito) { PROGRESO.infinito = true; guardarProgreso(); }
+    if (!PROGRESO.lore) { PROGRESO.lore = true; guardarProgreso(); }   // PASO 6: la libreta se abre SOLO al completar la historia (hacks no cuentan)
 }
 
 function panelModo(cx, y, w, h, tipo) {   // una tarjeta del selector: librito (historia) o caja sellada (infinito)
@@ -5293,6 +5374,12 @@ document.addEventListener("keydown", (e) => {
         if (k === CFG.teclas.dash) c.dash();
         return;   // izquierda PROHIBIDO: la ciudad solo avanza (orden del Jefe)
     }
+    if (estado === "inicio" && libretaAbierta) {                 // PASO 6: la libreta se hojea con teclado
+        if (k === "escape" || k === "p") cerrarLibreta();
+        else if (k === "arrowright" || k === CFG.teclas.der) { if (libretaPagina < LIBRETA_PAGS - 1) libretaPagina++; }
+        else if (k === "arrowleft" || k === CFG.teclas.izq) { if (libretaPagina > 0) libretaPagina--; }
+        return;
+    }
     if (estado === "inicio" && manualAbierto) {                  // PASO 3: el libro se hojea con teclado
         if (k === "escape") cerrarManual();
         else if (k === "arrowright" || k === CFG.teclas.der) { if (manualPagina < 2) manualPagina++; }
@@ -5349,6 +5436,10 @@ canvas.addEventListener("mousedown", () => {
         }
         if (manualAbierto) {                         // PASO 3: clic dentro del libro (fotos, flechas, volver)
             const z = MANUAL_ZONAS.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
+            if (z) z.accion(); return;
+        }
+        if (libretaAbierta) {                        // PASO 6: clic en la libreta (flechas, cerrar)
+            const z = LIBRETA_ZONAS.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
             if (z) z.accion(); return;
         }
         const b = botonEncima(); if (b) b.accion(); return;   // solo PLAY/EXIT/CONFIG/MANUAL: nada de reiniciar por clicear en el vacio
@@ -5526,17 +5617,19 @@ function marcador() {
 
 // ---------- Menu principal (PLAY / EXIT, con titulo y version del Jefe) ----------
 const BOTONES_MENU = [
-    { id: "play", texto: "PLAY", y: 188, accion: () => { menuSeccion = "modos"; manualAbierto = false; } },   // PASO 4: primero eliges modo y dificultad
-    { id: "exit", texto: "EXIT", y: 252, accion: () => { estado = "salido"; menuSeccion = null; manualAbierto = false; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
-    { id: "config", texto: "CONFIG", y: 316, accion: () => { menuSeccion = "config"; manualAbierto = false; } },   // PASO 2: ajustes (controles + idioma)
-    { id: "manual", texto: "MANUAL", y: 380, accion: () => { abrirManual(); } },   // PASO 3: el libro del soldado
+    { id: "play", texto: "PLAY", y: 178, accion: () => { menuSeccion = "modos"; manualAbierto = false; libretaAbierta = false; } },   // PASO 4: primero eliges modo y dificultad
+    { id: "exit", texto: "EXIT", y: 226, accion: () => { estado = "salido"; menuSeccion = null; manualAbierto = false; libretaAbierta = false; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
+    { id: "config", texto: "CONFIG", y: 274, accion: () => { menuSeccion = "config"; manualAbierto = false; libretaAbierta = false; } },   // PASO 2: ajustes (controles + idioma)
+    { id: "manual", texto: "MANUAL", y: 322, accion: () => { abrirManual(); } },   // PASO 3: el libro del soldado
+    { id: "historia", texto: "HISTORIA", y: 370, accion: () => { if (PROGRESO.lore) abrirLibreta(); } },   // PASO 6: la libreta del protagonista (sellada hasta ganar)
 ];
-const etiquetaBoton = (b) => (b.id === "config" ? T("config") : b.id === "manual" ? T("manual") : b.texto);
-const botonEncima = () => BOTONES_MENU.find((b) => Math.abs(jugador.mira.x - ANCHO / 2) < 110 && Math.abs(jugador.mira.y - b.y) < 28);
+const etiquetaBoton = (b) => (b.id === "config" ? T("config") : b.id === "manual" ? T("manual") : b.id === "historia" ? T("histBoton") : b.texto);
+const botonEncima = () => BOTONES_MENU.find((b) => Math.abs(jugador.mira.x - ANCHO / 2) < 110 && Math.abs(jugador.mira.y - b.y) < 22);
 
 function dibujarMenu() {
     ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
     if (manualAbierto) { dibujarManual(); return; }               // PASO 3: el libro del soldado ocupa el menu
+    if (libretaAbierta) { dibujarLibreta(); return; }             // PASO 6: la libreta del protagonista ocupa el menu
     if (menuSeccion === "modos") { dibujarModos(); return; }      // PASO 4: selector de modo (historia / infinito)
     if (menuSeccion === "dificultad") { dibujarDificultad(); return; }   // PASO 4: dificultades del modo historia
     if (menuSeccion) { dibujarConfig(); return; }                 // PASO 2: el panel de configuracion ocupa el menu
@@ -5557,12 +5650,17 @@ function dibujarMenu() {
     } else {
         const activo = botonEncima();
         for (const b of BOTONES_MENU) {
-            const enc = b === activo;
-            if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 110, b.y - 28, 220, 56); }
-            ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = enc ? 3 : 2;
-            ctx.strokeRect(ANCHO / 2 - 110, b.y - 28, 220, 56);
-            ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 34px Arial";
-            ctx.fillText(etiquetaBoton(b), ANCHO / 2, b.y + 12);
+            const enc = b === activo, sellada = b.id === "historia" && !PROGRESO.lore;
+            if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 110, b.y - 22, 220, 44); }
+            ctx.strokeStyle = sellada ? "#4a4a4a" : enc ? "#ffd700" : "#555"; ctx.lineWidth = enc ? 3 : 2;
+            ctx.strokeRect(ANCHO / 2 - 110, b.y - 22, 220, 44);
+            ctx.fillStyle = sellada ? "#8f8f8f" : enc ? "#ffd700" : "#fff"; ctx.font = "bold 26px Arial";
+            ctx.fillText(etiquetaBoton(b), ANCHO / 2, b.y + 9);
+            if (sellada) {   // PASO 6: candadito en la libreta sellada
+                ctx.strokeStyle = "#c9a84c"; ctx.lineWidth = 2;
+                ctx.strokeRect(ANCHO / 2 + 72, b.y - 4, 14, 11);
+                ctx.beginPath(); ctx.arc(ANCHO / 2 + 79, b.y - 4, 4.5, Math.PI, 0); ctx.stroke();
+            }
         }
         // (PASO 3: el hint se jubilo: con 4 botones ya no cabe)
         ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";   // controles: el nuevo no se pierde
@@ -5573,7 +5671,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.8 CORREDOR (si no lees 1.0.5.8 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.9 LIBRETA (si no lees 1.0.5.9 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
