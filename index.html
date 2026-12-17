@@ -322,18 +322,18 @@ function textoAncho(c, txt, maxW) {                            // envuelve un pa
     if (act) lineas.push(act);
     return lineas;
 }
-function filaManual(y, partes, tam) {                          // linea mixta de keycaps y texto
-    let x = 56;
+function filaManual(px, y, partes, tam) {                      // linea mixta de keycaps y texto (px = x de la pagina)
+    let x = px + 56;
     for (const [tipo, txt] of partes) {
         if (tipo === "k") x += keycapManual(ctx, x, y, txt) + 8;
         else { ctx.fillStyle = "#3a2c18"; ctx.font = (tam || 15) + "px Georgia"; ctx.textAlign = "left"; ctx.fillText(txt, x, y - 1); x += ctx.measureText(txt).width + 10; }
     }
 }
 function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVERTE: las teclas REALES de la configuracion
-    filaManual(py + 74, [["k", teclaBonita(CFG.teclas.izq)], ["k", teclaBonita(CFG.teclas.der)], ["t", T("m1l1")]]);
-    filaManual(py + 102, [["k", teclaBonita(CFG.teclas.saltar)], ["t", T("m1l2")], ["k", T("espacio")]]);
-    filaManual(py + 130, [["k", teclaBonita(CFG.teclas.abajo)], ["t", T("m1l3")]]);
-    filaManual(py + 158, [["k", teclaBonita(CFG.teclas.dash)], ["t", T("m1l4")]]);
+    filaManual(px, py + 74, [["k", teclaBonita(CFG.teclas.izq)], ["k", teclaBonita(CFG.teclas.der)], ["t", T("m1l1")]]);
+    filaManual(px, py + 102, [["k", teclaBonita(CFG.teclas.saltar)], ["t", T("m1l2")], ["k", T("espacio")]]);
+    filaManual(px, py + 130, [["k", teclaBonita(CFG.teclas.abajo)], ["t", T("m1l3")]]);
+    filaManual(px, py + 158, [["k", teclaBonita(CFG.teclas.dash)], ["t", T("m1l4")]]);
     ctx.fillStyle = "#8a6a3a"; ctx.font = "bold italic 13px Georgia"; ctx.textAlign = "center";
     ctx.fillText(T("manualFotos"), px + pw / 2, py + 186);
     const fy = py + 196, fh = 100;
@@ -343,12 +343,12 @@ function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVE
     fotoManual(ctx, "dash", px + 492, fy, 144, fh, T("fotoDash"));
 }
 function paginaManual2(px, py, pw) {                           // C\u00d3MO PELEAR: disparo, granadas y un zombi de verdad
-    filaManual(py + 72, [["t", T("m2l1a")], ["k", T("clicK")], ["t", T("m2l1b")]], 14);
-    filaManual(py + 97, [["k", teclaBonita(CFG.teclas.recargar)], ["t", T("m2l2")]], 14);
-    filaManual(py + 122, [["k", "1"], ["k", "2"], ["k", "3"], ["t", T("m2l3")]], 14);
-    filaManual(py + 147, [["k", teclaBonita(CFG.teclas.granada)], ["t", T("m2l4")]], 14);
-    filaManual(py + 172, [["k", teclaBonita(CFG.teclas.bullet)], ["t", T("m2l5")]], 14);
-    filaManual(py + 197, [["t", T("m2l6a")], ["k", teclaBonita(CFG.teclas.dash)], ["t", T("m2l6b")]], 14);
+    filaManual(px, py + 72, [["t", T("m2l1a")], ["k", T("clicK")], ["t", T("m2l1b")]], 14);
+    filaManual(px, py + 97, [["k", teclaBonita(CFG.teclas.recargar)], ["t", T("m2l2")]], 14);
+    filaManual(px, py + 122, [["k", "1"], ["k", "2"], ["k", "3"], ["t", T("m2l3")]], 14);
+    filaManual(px, py + 147, [["k", teclaBonita(CFG.teclas.granada)], ["t", T("m2l4")]], 14);
+    filaManual(px, py + 172, [["k", teclaBonita(CFG.teclas.bullet)], ["t", T("m2l5")]], 14);
+    filaManual(px, py + 197, [["t", T("m2l6a")], ["k", teclaBonita(CFG.teclas.dash)], ["t", T("m2l6b")]], 14);
     const fy = py + 212, fh = 92;
     fotoManual(ctx, "disparo", px + 12, fy, 190, fh, T("fotoDisparo"));
     fotoManual(ctx, "granada", px + 212, fy, 190, fh, T("fotoGranada"));
