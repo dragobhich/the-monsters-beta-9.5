@@ -13,7 +13,7 @@
     <canvas id="lienzo"></canvas>
     <script>
 // ---------- Configuracion (PASO 2: controles reasignables + idioma es/en) ----------
-const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "p" } };
+const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "escape" } };
 try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
 const guardarCFG = () => { try { localStorage.setItem("cfgMonster", JSON.stringify(CFG)); } catch (e) {} };
 // Las flechas y el ESPACIO quedan como alias permanentes (nunca se desactivan)
@@ -34,7 +34,7 @@ const TXT = {
         recargando: "RECARGANDO...", recargandoL: "RECARGANDO",
         dash: "Dash", bullet: "Bullet Time", granadas: "Granadas", molotovs: "Molotovs",
         c1: "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
-        c2: "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa",
+        c2: "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · ESC pausa",
         aIzq: "Izquierda", aDer: "Derecha", aAbajo: "Agacharse", aSaltar: "Saltar", aRec: "Recargar",
         aDash: "Dash", aBullet: "Bullet Time", aGranada: "Granada", aPausa: "Pausa",
         mundo1: "MUNDO 1", mundo2: "MUNDO 2", mundo3: "MUNDO 3: EL PARQUE", mundo4: "MUNDO 4",
@@ -62,6 +62,8 @@ const TXT = {
         credHecho: "Hecho en: Canvas 2D HTML5", credGraciasJugar: "¡GRACIAS POR JUGAR!",
         credVenezuela: "THE MONSTER 1.0.0 — de Venezuela, solo Venezuela y ya",
         credMuro: "Tras el muro estás a salvo... por ahora.", credVolver: "Clic o 'R' para volver a jugar",
+        pausaContinuar: "CONTINUAR", pausaReiniciar: "REINICIAR", pausaMenu: "MENÚ PRINCIPAL",
+        pausaHint: "Haz clic en un botón o pulsa ESC para continuar",
         de: "UN JUEGO DE DRAGOBHICH",
         espacio: "ESPACIO",
     },
@@ -81,7 +83,7 @@ const TXT = {
         recargando: "RELOADING...", recargandoL: "RELOADING",
         dash: "Dash", bullet: "Bullet Time", granadas: "Grenades", molotovs: "Molotovs",
         c1: "A/D move · W/Space jump · S crouch & pick up items · Shift dash",
-        c2: "Click shoot · R reload · 1/2/3 weapons · E grenade · F Bullet Time · P pause",
+        c2: "Click shoot · R reload · 1/2/3 weapons · E grenade · F Bullet Time · ESC pause",
         aIzq: "Move left", aDer: "Move right", aAbajo: "Crouch", aSaltar: "Jump", aRec: "Reload",
         aDash: "Dash", aBullet: "Bullet Time", aGranada: "Grenade", aPausa: "Pause",
         mundo1: "WORLD 1", mundo2: "WORLD 2", mundo3: "WORLD 3: THE PARK", mundo4: "WORLD 4",
@@ -109,12 +111,14 @@ const TXT = {
         credHecho: "Made with: Canvas 2D HTML5", credGraciasJugar: "THANK YOU FOR PLAYING!",
         credVenezuela: "THE MONSTER 1.0.0 \u2014 from Venezuela, only Venezuela, and that's it",
         credMuro: "Behind the wall you are safe... for now.", credVolver: "Click or 'R' to play again",
+        pausaContinuar: "RESUME", pausaReiniciar: "RESTART", pausaMenu: "MAIN MENU",
+        pausaHint: "Click a button or press ESC to resume",
         de: "A GAME BY DRAGOBHICH",
         espacio: "SPACE",
     },
 };
 const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
-const teclaBonita = (k) => (k === " " ? T("espacio") : String(k).toUpperCase());
+const teclaBonita = (k) => (k === " " ? T("espacio") : k === "escape" ? "ESC" : String(k).toUpperCase());
 const ACCIONES_TECLAS = [["izq", "aIzq"], ["der", "aDer"], ["abajo", "aAbajo"], ["saltar", "aSaltar"], ["recargar", "aRec"], ["dash", "aDash"], ["bullet", "aBullet"], ["granada", "aGranada"], ["pausa", "aPausa"]];
 let menuSeccion = null, esperandoTecla = null, ZONAS_CONFIG = [];
 
@@ -147,6 +151,45 @@ function dibujarConfig() {
     }
     dibujarMira(ctx, jugador);                               // la mira vive tambien en el panel
 }
+
+// ---------- Menu de pausa (PASO 2c: ESC abre 3 botones, orden del Jefe) ----------
+const BOTONES_PAUSA = [
+    { id: "continuar", y: 210, accion: () => { estado = "jugando"; } },
+    { id: "reiniciar", y: 280, accion: () => reiniciar() },
+    { id: "menu", y: 350, accion: () => irAlMenu() },
+];
+const etiquetaPausa = (b) => T("pausa" + b.id[0].toUpperCase() + b.id.slice(1));
+const botonEncimaPausa = () => BOTONES_PAUSA.find((b) => Math.abs(jugador.mira.x - ANCHO / 2) < 140 && Math.abs(jugador.mira.y - b.y) < 26);
+
+function dibujarPausa() {
+    ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 46px Arial";
+    ctx.strokeText(T("pausaT"), ANCHO / 2, 120);
+    ctx.fillStyle = "#ffd700"; ctx.fillText(T("pausaT"), ANCHO / 2, 120);
+    const activo = botonEncimaPausa();
+    for (const b of BOTONES_PAUSA) {
+        const enc = b === activo;
+        if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 140, b.y - 26, 280, 52); }
+        ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = enc ? 3 : 2;
+        ctx.strokeRect(ANCHO / 2 - 140, b.y - 26, 280, 52);
+        ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 24px Arial";
+        ctx.fillText(etiquetaPausa(b), ANCHO / 2, b.y + 9);
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.font = "12px Arial";
+    ctx.fillText(T("pausaHint"), ANCHO / 2, ALTO - 24);
+    dibujarMira(ctx, jugador);                               // la mira vive tambien en la pausa
+}
+
+function irAlMenu() {                                        // ESC en pausa o creditos: de vuelta al menu principal
+    cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null;
+    teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false;
+    pararMusicaM1();
+    try { heliSndBucle.pause(); } catch (e) {}
+    menuSeccion = null; esperandoTecla = null;
+    estado = "inicio";
+}
+
 
 
 // ==================== settings.js ====================
@@ -4184,7 +4227,7 @@ class CreditosFinales {
         this.alturaCont = this.contenido.reduce((a, b) => a + b.alt, 0);
         this.scroll = ALTO + 30;     // y del inicio del contenido (fuera por abajo)
         this.scrollFin = -this.alturaCont - 60;
-        this._kd = (e) => { if (creditos !== this) return this.limpiar(); const k = e.key.toLowerCase(); if (k === "r" || k === "enter" || k === " ") this.avanzar(); };
+        this._kd = (e) => { if (creditos !== this) return this.limpiar(); const k = e.key.toLowerCase(); if (k === "escape") { this.limpiar(); creditos = null; irAlMenu(); return; } if (k === "r" || k === "enter" || k === " ") this.avanzar(); };
         this._ms = () => { if (creditos !== this) return this.limpiar(); this.avanzar(); };
         document.addEventListener("keydown", this._kd);
         canvas.addEventListener("mousedown", this._ms);
@@ -4507,7 +4550,7 @@ document.addEventListener("keydown", (e) => {
     if (estado === "inicio") { if (k === "enter") reiniciar(); return; }
     if (estado === "salido") return;
     if (estado === "muerto" || estado === "ganado") { if (k === "r" || k === " ") reiniciar(); return; }
-    if (k === CFG.teclas.pausa) { estado = estado === "pausa" ? "jugando" : "pausa"; return; }
+    if (k === CFG.teclas.pausa || k === "escape" || k === "p") { estado = estado === "pausa" ? "jugando" : "pausa"; return; }   // ESC/P: menu de pausa
     if (estado !== "jugando" || cine) return;
     if (cineFinal) { if (k === "w" || k === "arrowup") teclaArriba = true; return; }   // en la extraccion: solo trepar
 
@@ -4544,7 +4587,7 @@ canvas.addEventListener("mousedown", () => {
     }
     if (estado === "salido") { estado = "inicio"; return; }
     if (estado === "muerto" || estado === "ganado") { reiniciar(); return; }
-    if (estado === "pausa") { estado = "jugando"; return; }
+    if (estado === "pausa") { const bp = botonEncimaPausa(); if (bp) bp.accion(); return; }   // menu de pausa: solo los botones
     if (cine || cineFinal || creditos) return;
     mousePresionado = true; jugador.disparar();
 });
@@ -4757,7 +4800,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.4 CONFIG (si no lees 1.0.5.4 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.5 PAUSA (si no lees 1.0.5.5 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -4774,7 +4817,7 @@ function dibujar() {
     if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
-        if (estado === "pausa") panel(T("pausaT"), "#ffd700", [T("pausaL")(teclaBonita(CFG.teclas.pausa))]);
+        if (estado === "pausa") dibujarPausa();
         dev.dibujar(ctx);
         return;
     }
@@ -4854,7 +4897,7 @@ function dibujar() {
         ctx.globalAlpha = 1;
     }
     if (estado === "inicio" || estado === "salido") dibujarMenu();
-    else if (estado === "pausa") panel(T("pausaT"), "#ffd700", [T("pausaL")(teclaBonita(CFG.teclas.pausa))]);
+    else if (estado === "pausa") dibujarPausa();
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", [T("puntaje")(Math.floor(puntaje), oleada), T("reintento")]);   // el titulo es monumento: NUNCA se traduce ni se toca
     else if (estado === "ganado") panel(T("sobreviviste"), "#57e389", [T("puntajeSolo")(Math.floor(puntaje)), T("jugarDeNuevo")]);
     if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
