@@ -124,6 +124,17 @@ const TXT = {
         bz8: "Fire Demon", bz8d: "El demonio de fuego del Mundo 4. Escupe calaveras ardientes y explota al morir.",
         bz9: "Diederzeit", bz9d: "El bicharraco de mineral. El Silencio del Tiempo. El jefe final del parque: brazos de cristal y furia antigua.",
         bz10: "Helic\u00f3ptero aliado", bz10d: "TU rescate. Llega en la oleada 45 con r\u00e1fagas y cohetes. El cielo al fin huele a esperanza.",
+        besOrigen: "C\u00d3MO SURGI\u00d3",
+        bo1: "La cura del c\u00e1ncer sali\u00f3 mal: muy mal. Los primeros zombis fueron los pacientes del hospital. El vagabundo se salv\u00f3 por no poder pagar la cura. La miseria, por una vez, salv\u00f3 una vida.",
+        bo2: "Dicen que eran repartidores: pasaban corriendo todo el d\u00eda antes del portal. El virus no les quit\u00f3 la costumbre, solo les cambi\u00f3 el paquete. Ahora reparten mordiscos.",
+        bo3: "No todos cruzaron iguales. A este lo toc\u00f3 una grieta distinta del portal y sali\u00f3 rugiendo. Lo que porta en la espalda todav\u00eda se mueve... y no preguntas.",
+        bo4: "Naci\u00f3 en el mundo de las frutas: se comi\u00f3 el inventario completo de un mercado entero y creci\u00f3 as\u00ed. El rosa no es su color: es el jugo.",
+        bo5: "Fue culturista antes del portal. El virus le ahorr\u00f3 el gimnasio: ahora los m\u00fasculos crecen solos, y el mal humor tambi\u00e9n.",
+        bo6: "El portal no respeta edades. Un ni\u00f1o del barrio sali\u00f3 a jugar a la pelota y volvi\u00f3 brincando as\u00ed, con un globo que no es de fiesta.",
+        bo7: "El abuelito del parque no se fue con los militares: se qued\u00f3 cuidando sus bancas. El portal lo toc\u00f3 despacito. Todav\u00eda camina despacito. Pero pega fuerte.",
+        bo8: "Cuando los chicos abrieron el portal del inframundo, este se col\u00f3 de los primeros. Encontr\u00f3 la autopista del Mundo 4 y le encant\u00f3: asfalto caliente y chatarra para arder.",
+        bo9: "El bicharraco de mineral del que te habl\u00e9. No es de aqu\u00ed: es del otro lado del portal, y trajo su furia antigua. Los cristales de sus brazos son pedazos del portal que le crecieron dentro.",
+        bo10: "Los militares de la vieja radio. Tardaron un a\u00f1o en llegar, pero llegaron: r\u00e1fagas, cohetes y una muralla que s\u00ed los detiene.",
         l1t: "EL INICIO", l1: "No s\u00e9 qu\u00e9 pas\u00f3. Dijeron que iban a dar la cura del c\u00e1ncer. Por suerte yo no ten\u00eda c\u00e1ncer... aunque solo fuera un vagabundo. Y de repente: el apocalipsis zombi. Eran zombis por todos lados. Tuve que refugiarme en una tienda.",
         l2t: "LA RADIO", l2: "Consegu\u00ed suministros en un pueblo. En una vieja radio escuch\u00e9 que unos militares estaban rescatando gente y poni\u00e9ndolos dentro de muros. \u00a1MUROS TAN GRANDES! Para que no pasen esos zombis, claro... eso lo dijeron ya despu\u00e9s de un a\u00f1o.",
         l3t: "EL VENDEDOR DE FRUTAS", l3: "Llegu\u00e9 a la ciudad y encontr\u00e9 a un chico que vend\u00eda frutas. Dec\u00eda que no me iba a dejar entrar porque no sabe si estoy infectado... y que mejor me daba frutas. Al final escap\u00e9 r\u00e1pido, y los zombis con asteroides rompieron la puerta del vendedor. Lamentable.",
@@ -233,6 +244,17 @@ const TXT = {
         bz8: "Fire Demon", bz8d: "The fire demon of World 4. Spits burning skulls and explodes on death.",
         bz9: "Diederzeit", bz9d: "The mineral beast. The Silence of Time. The park's final boss: crystal arms and ancient fury.",
         bz10: "Ally helicopter", bz10d: "YOUR rescue. It arrives at wave 45 with gunfire and rockets. The sky finally smells like hope.",
+        besOrigen: "HOW IT CAME TO BE",
+        bo1: "The cure for cancer went wrong: very wrong. The first zombies were the hospital patients. The homeless guy survived because he couldn't afford the cure. Misery, for once, saved a life.",
+        bo2: "They say they were delivery guys: they ran around all day before the portal. The virus didn't take away the habit, it only changed the package. Now they deliver bites.",
+        bo3: "Not everyone crossed the same. This one touched a different crack of the portal and came out roaring. Whatever it carries on its back still moves... and you don't ask.",
+        bo4: "It was born in the world of fruit: it ate a whole market's inventory and grew like this. The pink isn't its color: it's the juice.",
+        bo5: "It was a bodybuilder before the portal. The virus saved it the gym: now its muscles grow on their own, and so does the bad mood.",
+        bo6: "The portal doesn't care about age. A kid from the neighborhood went out to play ball and came back bouncing like this, with a balloon that isn't from a party.",
+        bo7: "The park's grandpa didn't leave with the soldiers: he stayed to watch over his benches. The portal touched him slowly. He still walks slowly. But he hits hard.",
+        bo8: "When the kids opened the underworld portal, this one sneaked through first. It found the World 4 highway and loved it: hot asphalt and scrap to burn.",
+        bo9: "The mineral beast I told you about. It's not from here: it's from the other side of the portal, and it brought its ancient fury. The crystals on its arms are pieces of the portal that grew inside it.",
+        bo10: "The soldiers from the old radio. They took a year to arrive, but they arrived: gunfire, rockets and a wall that actually stops them.",
         l1t: "THE BEGINNING", l1: "I don't know what happened. They said they were going to release the cure for cancer. Luckily I didn't have cancer... even if I was just a homeless guy. And suddenly: the zombie apocalypse. They were zombies everywhere. I had to take shelter in a store.",
         l2t: "THE RADIO", l2: "I got supplies in a village. On an old radio I heard that some soldiers were rescuing people and putting them inside walls. SUCH BIG WALLS! So those zombies couldn't get through, sure... they said that after a whole year.",
         l3t: "THE FRUIT SELLER", l3: "I reached the city and found a guy selling fruit. He said he wouldn't let me in because he doesn't know if I'm infected... and that I'd better have some fruit. In the end I ran fast, and the zombies with asteroids broke the seller's door. Sad stuff.",
@@ -464,34 +486,39 @@ function dibujarBestiario() {   // parrilla 5x2 de fichas + vista de detalle (cl
         BES_ZONAS.push({ x: fx, y: fy, w: fw, h: fh, accion: () => { if (besBajas(f.id) > 0) besDetalle = f.id; } });
     });
 }
-function dibujarBesFicha(id) {   // la ficha en grande: retrato, stats, descripcion con sabor y bajas
+function dibujarBesFicha(id) {   // la ficha en grande: retrato, stats, descripcion, bajas Y EL LORE (como surgio)
     const f = BESTIARIO.find((q) => q.id === id), bajas = besBajas(id);
-    const px = 260, py = 66, pw = 480, ph = 334;
+    const px = 250, py = 40, pw = 500, ph = 400;
     ctx.fillStyle = "rgba(40,32,20,0.97)"; redondo(ctx, px, py, pw, ph, 10); ctx.fill();
     ctx.strokeStyle = "#c9a84c"; ctx.lineWidth = 3; redondo(ctx, px, py, pw, ph, 10); ctx.stroke();
     ctx.strokeStyle = "rgba(201,168,76,0.35)"; ctx.lineWidth = 1; redondo(ctx, px + 6, py + 6, pw - 12, ph - 12, 6); ctx.stroke();
     const z = f.fab();
     z.mirando = z.dir = 1; z.estado = "caminando"; z.paso = (besT / 5) % 6;
     if (f.id === "firedemon") { z.charco = null; z.envenenado = true; z.hundido = 0; }
-    ctx.save(); ctx.beginPath(); ctx.rect(px + 20, py + 20, pw - 40, 196); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(px + 20, py + 16, pw - 40, 168); ctx.clip();
     const esc = f.aliado ? 1.1 : z.alto > 120 ? 0.85 : z.alto > 80 ? 1.15 : 1.5;
-    if (f.aliado) { z.x = 0; z.y = 0; z.estado = "cine"; ctx.translate(px + pw / 2, py + 112); ctx.scale(esc, esc); z.dibujar(ctx); }
-    else { ctx.translate(px + pw / 2, py + 210); ctx.scale(esc, esc); ctx.translate(-z.cx, -SUELO_Y); z.dibujar(ctx); }
+    if (f.aliado) { z.x = 0; z.y = 0; z.estado = "cine"; ctx.translate(px + pw / 2, py + 96); ctx.scale(esc, esc); z.dibujar(ctx); }
+    else { ctx.translate(px + pw / 2, py + 180); ctx.scale(esc, esc); ctx.translate(-z.cx, -SUELO_Y); z.dibujar(ctx); }
     ctx.restore();
-    sombraSuave(ctx, px + pw / 2, py + 211, 40 * esc, 9 * esc, 0.5);
-    ctx.textAlign = "center"; ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial";
-    ctx.fillText(T(f.nom), px + pw / 2, py + 246);
-    ctx.fillStyle = "rgba(255,215,0,0.8)"; ctx.font = "bold 13px Arial";
+    sombraSuave(ctx, px + pw / 2, py + 181, 40 * esc, 9 * esc, 0.5);
+    ctx.textAlign = "center"; ctx.fillStyle = "#ffd700"; ctx.font = "bold 22px Arial";
+    ctx.fillText(T(f.nom), px + pw / 2, py + 200);
+    ctx.fillStyle = "rgba(255,215,0,0.8)"; ctx.font = "bold 12px Arial";
     const stats = f.aliado ? T("besAliado") : T("besVida") + " " + z.maxHp + "  \u00b7  " + T("besDano") + " " + z.dano + "  \u00b7  " + T("besVel") + " " + z.vel;
-    ctx.fillText(stats + "  \u00b7  " + T("besMundo") + " " + f.mundo + "  \u00b7  " + bajas + " " + T("besBajas"), px + pw / 2, py + 266);
-    ctx.fillStyle = "#e8dcbc"; ctx.font = "italic 14px Georgia";
+    ctx.fillText(stats + "  \u00b7  " + T("besMundo") + " " + f.mundo + "  \u00b7  " + bajas + " " + T("besBajas"), px + pw / 2, py + 218);
     const envolver = (txt, ancho) => { const pal = txt.split(" "), lin = []; let act = ""; for (const p of pal) { const pr = act ? act + " " + p : p; if (ctx.measureText(pr).width > ancho && act) { lin.push(act); act = p; } else act = pr; } if (act) lin.push(act); return lin; };
-    envolver(T(f.des), pw - 70).slice(0, 3).forEach((L, i) => ctx.fillText(L, px + pw / 2, py + 292 + i * 19));
+    ctx.fillStyle = "#e8dcbc"; ctx.font = "italic 13px Georgia";   // descripcion con sabor
+    envolver(T(f.des), pw - 70).slice(0, 2).forEach((L, i) => ctx.fillText(L, px + pw / 2, py + 236 + i * 16));
+    ctx.textAlign = "left"; ctx.fillStyle = "#c9a84c"; ctx.font = "bold 12px Arial";   // EL LORE: como surgio (el Jefe tenia razon)
+    ctx.fillText(T("besOrigen") + ":", px + 30, py + 316);
+    ctx.fillStyle = "#dcd2b4"; ctx.font = "italic 13px Georgia";
+    envolver(T("bo" + (BESTIARIO.findIndex((q) => q.id === id) + 1)), pw - 70).slice(0, 3).forEach((L, i) => ctx.fillText(L, px + 30, py + 334 + i * 16));
+    ctx.textAlign = "center";
     ctx.strokeStyle = "#c9a84c"; ctx.lineWidth = 2; ctx.fillStyle = "rgba(201,168,76,0.15)";
-    redondo(ctx, px + pw / 2 - 60, py + ph - 32, 120, 24, 6); ctx.fill(); ctx.stroke();
+    redondo(ctx, px + pw / 2 - 60, py + ph - 26, 120, 22, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial";
-    ctx.fillText(T("besVolver"), px + pw / 2, py + ph - 15);
-    BES_ZONAS.push({ x: px + pw / 2 - 60, y: py + ph - 32, w: 120, h: 24, accion: () => { besDetalle = null; } });
+    ctx.fillText(T("besVolver"), px + pw / 2, py + ph - 10);
+    BES_ZONAS.push({ x: px + pw / 2 - 60, y: py + ph - 26, w: 120, h: 22, accion: () => { besDetalle = null; } });
 }
 function keycapManual(c, x, y, txt) {                          // tecla keycap 3D: sombra base, cuerpo con degradado y brillo (devuelve el ancho)
     const w = Math.max(24, 14 + txt.length * 8);
@@ -5796,7 +5823,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.6.0 BESTIARIO (si no lees 1.0.6.0 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.6.1 LORE (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
