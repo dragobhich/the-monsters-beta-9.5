@@ -12,6 +12,143 @@
 <body>
     <canvas id="lienzo"></canvas>
     <script>
+// ---------- Configuracion (PASO 2: controles reasignables + idioma es/en) ----------
+const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "p" } };
+try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
+const guardarCFG = () => { try { localStorage.setItem("cfgMonster", JSON.stringify(CFG)); } catch (e) {} };
+// Las flechas y el ESPACIO quedan como alias permanentes (nunca se desactivan)
+const TXT = {
+    es: {
+        config: "AJUSTES", configTitulo: "CONFIGURACIÓN", controles: "CONTROLES", idioma: "IDIOMA",
+        volver: "VOLVER", pulsa: "PULSA UNA TECLA...", escHint: "ESC volver · clic en una fila para reasignar esa tecla",
+        hintMenu: "Haz clic en un botón o pulsa ENTER para jugar",
+        despedida: "Gracias por jugar. Ya puedes cerrar la pestaña.",
+        volverMenu: "Clic para volver al menú",
+        pausaT: "PAUSA", pausaL: (t) => "Haz clic o pulsa " + t + " para continuar",
+        reintento: "Clic o 'R' para reintentar", jugarDeNuevo: "Clic o 'R' para jugar de nuevo",
+        sobreviviste: "¡HAS SOBREVIVIDO!",
+        puntaje: (p, o) => "Puntaje final: " + p + "  ·  Oleada " + o,
+        puntajeSolo: (p) => "Puntaje final: " + p,
+        oleada: "OLEADA", oleadaComp: (o) => "¡OLEADA " + o + " COMPLETADA!",
+        prepOleada: (o) => "Preparando oleada " + o + "...",
+        recargando: "RECARGANDO...", recargandoL: "RECARGANDO",
+        dash: "Dash", bullet: "Bullet Time", granadas: "Granadas", molotovs: "Molotovs",
+        c1: "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+        c2: "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa",
+        aIzq: "Izquierda", aDer: "Derecha", aAbajo: "Agacharse", aSaltar: "Saltar", aRec: "Recargar",
+        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Granada", aPausa: "Pausa",
+        mundo1: "MUNDO 1", mundo2: "MUNDO 2", mundo3: "MUNDO 3: EL PARQUE", mundo4: "MUNDO 4",
+        laCiudad: "LA CIUDAD", fruteriaTerror: "LA FRUTERÍA DEL TERROR", enConstruccion: "EN CONSTRUCCIÓN", fruteria: "FRUTERÍA",
+        fSegundoAire: "¡SEGUNDO AIRE!", fAquiVoy: "¡AQUÍ VOY!", fTiempoDetenido: "¡TIEMPO DETENIDO!", fQuemado: "¡QUEMADO!",
+        jaJa: "JA JA", f9mm: "¡PISTOLA 9MM!", fApoyo: "¡APOYO AÉREO!", fM4: "¡RIFLE M4 DETECTADO!",
+        puntos: "PUNTOS", record: "RÉCORD",
+        puntosR: (p, r) => "PUNTOS: " + p + "   ·   RÉCORD: " + r,
+        puntosR2: (p, r) => "PUNTOS: " + p + " | RÉCORD: " + r,
+        dlgVictoria: "¡Victoria, soldado! Vamos por ti.", dlgDatePrisa: "¡Date prisa, soldado!",
+        dlgAgarrate: "¡Agárrate a la soga!", dlgPorAqui: "¡Por aquí!", dlgSubete: "¡Súbete, soldado!",
+        dlgVamos: "¡Vamos, vamos!", dlgYaCasi: "¡Ya casi!", dlgTeTengo: "¡Te tengo!", dlgLargamos: "¡Nos largamos de aquí!",
+        uiTrepar: "MANTÉN PARA TREPAR", uiAcercate: "¡ACÉRCATE A LA SOGA!", uiRescate: "RESCATE",
+        uiMantenW: "¡MANTÉN [W] PRESIONADA!", uiMision: "M I S I Ó N   C U M P L I D A", uiVictoria: "¡VICTORIA TOTAL!",
+        uiSobreviviste50: (n) => "Sobreviviste a las " + n + " oleadas y escapaste de la autopista",
+        credEscapaste: "E S C A P A S T E   D E   L A   P A N D E M I A", credSub: "C R É D I T O S   F I N A L E S",
+        credN1: "Primero cayó la ciudad.", credN2: "Después, la frutería abrió los ojos,",
+        credN3: "el parque dejó de ser un juego", credN4: "y la autopista se quedó sin salida.",
+        credN5: "Pero tú nunca dejaste de disparar.",
+        credDevs: "DESARROLLADORES DEL CÓDIGO DEL JUEGO", credSonidos: "SONIDOS",
+        credFrees: "Efectos de Freesound.org:", credDoblaje: "Sonidos de los monstruos y doblaje: DRAGOBHICH",
+        credMusica: "MÚSICA", credCompositor: "DRAGOBHICH — guitarrista y compositor",
+        credCreador: "CREADOR DEL JUEGO", credIdeas: "CREADOR DE IDEAS", credGraciasTit: "GRACIAS ESPECIAL",
+        credBarlam: "Gracias a BARLAMXQ por probar nuestra beta ❤", credProximo: "PRÓXIMO LANZAMIENTO",
+        credHecho: "Hecho en: Canvas 2D HTML5", credGraciasJugar: "¡GRACIAS POR JUGAR!",
+        credVenezuela: "THE MONSTER 1.0.0 — de Venezuela, solo Venezuela y ya",
+        credMuro: "Tras el muro estás a salvo... por ahora.", credVolver: "Clic o 'R' para volver a jugar",
+        de: "UN JUEGO DE DRAGOBHICH",
+        espacio: "ESPACIO",
+    },
+    en: {
+        config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
+        volver: "BACK", pulsa: "PRESS A KEY...", escHint: "ESC back · click a row to rebind that key",
+        hintMenu: "Click a button or press ENTER to play",
+        despedida: "Thanks for playing. You can close the tab now.",
+        volverMenu: "Click to return to the menu",
+        pausaT: "PAUSED", pausaL: (t) => "Click or press " + t + " to continue",
+        reintento: "Click or 'R' to retry", jugarDeNuevo: "Click or 'R' to play again",
+        sobreviviste: "YOU SURVIVED!",
+        puntaje: (p, o) => "Final score: " + p + "  ·  Wave " + o,
+        puntajeSolo: (p) => "Final score: " + p,
+        oleada: "WAVE", oleadaComp: (o) => "WAVE " + o + " CLEARED!",
+        prepOleada: (o) => "Preparing wave " + o + "...",
+        recargando: "RELOADING...", recargandoL: "RELOADING",
+        dash: "Dash", bullet: "Bullet Time", granadas: "Grenades", molotovs: "Molotovs",
+        c1: "A/D move · W/Space jump · S crouch & pick up items · Shift dash",
+        c2: "Click shoot · R reload · 1/2/3 weapons · E grenade · F Bullet Time · P pause",
+        aIzq: "Move left", aDer: "Move right", aAbajo: "Crouch", aSaltar: "Jump", aRec: "Reload",
+        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Grenade", aPausa: "Pause",
+        mundo1: "WORLD 1", mundo2: "WORLD 2", mundo3: "WORLD 3: THE PARK", mundo4: "WORLD 4",
+        laCiudad: "THE CITY", fruteriaTerror: "THE TERROR GROCERY STORE", enConstruccion: "UNDER CONSTRUCTION", fruteria: "GROCERY",
+        fSegundoAire: "SECOND WIND!", fAquiVoy: "HERE I COME!", fTiempoDetenido: "TIME STOPPED!", fQuemado: "BURNED!",
+        jaJa: "HA HA", f9mm: "9MM PISTOL!", fApoyo: "AIR SUPPORT!", fM4: "M4 RIFLE DETECTED!",
+        puntos: "SCORE", record: "BEST",
+        puntosR: (p, r) => "SCORE: " + p + "   ·   BEST: " + r,
+        puntosR2: (p, r) => "SCORE: " + p + " | BEST: " + r,
+        dlgVictoria: "Victory, soldier! We're coming for you.", dlgDatePrisa: "Hurry up, soldier!",
+        dlgAgarrate: "Grab the rope!", dlgPorAqui: "Over here!", dlgSubete: "Get in, soldier!",
+        dlgVamos: "Come on, come on!", dlgYaCasi: "Almost there!", dlgTeTengo: "Gotcha!", dlgLargamos: "We're out of here!",
+        uiTrepar: "HOLD TO CLIMB", uiAcercate: "GET TO THE ROPE!", uiRescate: "RESCUE",
+        uiMantenW: "KEEP [W] PRESSED!", uiMision: "M I S S I O N   C O M P L E T E D", uiVictoria: "TOTAL VICTORY!",
+        uiSobreviviste50: (n) => "You survived " + n + " waves and escaped the highway",
+        credEscapaste: "Y O U   E S C A P E D   T H E   P A N D E M I C", credSub: "F I N A L   C R E D I T S",
+        credN1: "First the city fell.", credN2: "Then the grocery store opened its eyes,",
+        credN3: "the park stopped being a game", credN4: "and the highway ran out of exits.",
+        credN5: "But you never stopped shooting.",
+        credDevs: "GAME CODE DEVELOPERS", credSonidos: "SOUNDS",
+        credFrees: "Sound effects from Freesound.org:", credDoblaje: "Monster sounds and voice acting: DRAGOBHICH",
+        credMusica: "MUSIC", credCompositor: "DRAGOBHICH \u2014 guitarist and composer",
+        credCreador: "GAME CREATOR", credIdeas: "CREATOR OF IDEAS", credGraciasTit: "SPECIAL THANKS",
+        credBarlam: "Thanks to BARLAMXQ for beta testing ❤", credProximo: "NEXT RELEASE",
+        credHecho: "Made with: Canvas 2D HTML5", credGraciasJugar: "THANK YOU FOR PLAYING!",
+        credVenezuela: "THE MONSTER 1.0.0 \u2014 from Venezuela, only Venezuela, and that's it",
+        credMuro: "Behind the wall you are safe... for now.", credVolver: "Click or 'R' to play again",
+        de: "A GAME BY DRAGOBHICH",
+        espacio: "SPACE",
+    },
+};
+const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
+const teclaBonita = (k) => (k === " " ? T("espacio") : String(k).toUpperCase());
+const ACCIONES_TECLAS = [["izq", "aIzq"], ["der", "aDer"], ["abajo", "aAbajo"], ["saltar", "aSaltar"], ["recargar", "aRec"], ["dash", "aDash"], ["bullet", "aBullet"], ["granada", "aGranada"], ["pausa", "aPausa"]];
+let menuSeccion = null, esperandoTecla = null, ZONAS_CONFIG = [];
+
+function dibujarConfig() {
+    ZONAS_CONFIG = [];
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 38px Arial";
+    ctx.strokeText(T("configTitulo"), ANCHO / 2, 62);
+    ctx.fillStyle = "#ffd700"; ctx.fillText(T("configTitulo"), ANCHO / 2, 62);
+    const fila = (y, txt, accion, extra) => {
+        const enc = Math.abs(jugador.mira.y - y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240;
+        if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 240, y - 15, 480, 30); }
+        ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = 2; ctx.strokeRect(ANCHO / 2 - 240, y - 15, 480, 30);
+        ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 16px Arial"; ctx.textAlign = "left";
+        ctx.fillText(txt, ANCHO / 2 - 225, y + 6);
+        if (extra) {
+            ctx.fillStyle = esperandoTecla ? "#ffe9a8" : "#8fd0ff"; ctx.textAlign = "right";
+            ctx.fillText(extra, ANCHO / 2 + 225, y + 6); ctx.textAlign = "center";
+        }
+        ZONAS_CONFIG.push({ y, accion });
+    };
+    if (menuSeccion === "controles") {
+        ACCIONES_TECLAS.forEach(([id, lbl], n) => fila(105 + n * 34, T(lbl), () => { esperandoTecla = id; }, esperandoTecla === id ? T("pulsa") : teclaBonita(CFG.teclas[id])));
+        fila(105 + 9 * 34 + 10, T("volver"), () => { menuSeccion = "config"; esperandoTecla = null; });
+        ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial"; ctx.fillText(T("escHint"), ANCHO / 2, ALTO - 10);
+    } else {
+        fila(180, T("controles"), () => { menuSeccion = "controles"; esperandoTecla = null; });
+        fila(250, T("idioma"), () => { CFG.idioma = CFG.idioma === "es" ? "en" : "es"; guardarCFG(); }, CFG.idioma === "es" ? "Español" : "English");
+        fila(320, T("volver"), () => { menuSeccion = null; });
+    }
+    dibujarMira(ctx, jugador);                               // la mira vive tambien en el panel
+}
+
+
 // ==================== settings.js ====================
 // settings.js
 // TODOS los numeros del juego en un solo lugar. Si quieres que una pistola
@@ -579,7 +716,7 @@ class Jugador {
             this.hp += sa.cura;
             this.segundoAireUsado = true;
             this.invulnerable = sa.invulnerable;
-            this.efectos.texto(this.x, this.y - 20, "¡SEGUNDO AIRE!", "#00e5ff");
+            this.efectos.texto(this.x, this.y - 20, T("fSegundoAire"), "#00e5ff");
             this.efectos.particula(this.centroX, this.y, "#00e5ff", 20);
         }
         if (this.hp <= 0) this.hp = 0;
@@ -897,7 +1034,7 @@ function fruteria(g, rota = false) {
     g.strokeStyle = "#111"; g.lineWidth = 3; g.strokeRect(400, 150, 200, SUELO_Y - 150);
     g.fillStyle = "#16171b"; g.fillRect(412, 160, 176, 36);                                   // letrero
     g.strokeStyle = "#55585f"; g.lineWidth = 2; g.strokeRect(412, 160, 176, 36);
-    g.fillStyle = "#cfd3dc"; g.font = "bold 20px Arial"; g.textAlign = "center"; g.fillText("FRUTERÍA", 500, 185);
+    g.fillStyle = "#cfd3dc"; g.font = "bold 20px Arial"; g.textAlign = "center"; g.fillText(T("fruteria"), 500, 185);
     for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? "#5a5e68" : "#34363d"; g.fillRect(400 + i * 20, 200, 20, 22); }   // toldo gris
     g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(400, 222, 200, 6);
 
@@ -1690,7 +1827,7 @@ class JefeMusculoso extends Enemigo {
             this.timer -= c.f;
             if (this.timer <= 0) {
                 this.estado = "embistiendo"; this.timer = 60; this.dirCarga = j.centroX > this.cx ? 1 : -1;
-                c.efectos.texto(this.cx, this.y - 30, "¡AQUÍ VOY!", "#ff0000");
+                c.efectos.texto(this.cx, this.y - 30, T("fAquiVoy"), "#ff0000");
             }
         } else {                                                           // embestida recta a gran velocidad
             this.x += this.dirCarga * 15 * c.f; this.timer -= c.f;
@@ -1807,7 +1944,7 @@ class Diederzeit extends Enemigo {
                 this.golpeo = true;
                 if (j.congelado <= 0 && !j.dios) {                                    // ¡tiempo detenido! 2 segundos
                     j.congelado = 120; j.dashTimer = 0; j.recargando = false; this.seguimiento = true;
-                    c.efectos.texto(j.centroX, j.y - 36, "¡TIEMPO DETENIDO!", "#4df3ff");
+                    c.efectos.texto(j.centroX, j.y - 36, T("fTiempoDetenido"), "#4df3ff");
                     c.efectos.particula(j.centroX, j.centroY, "#4df3ff", 24); c.efectos.sacudir(2);
                 }
             }
@@ -2304,7 +2441,7 @@ class FireDemon extends Enemigo {
                 ef.particula(bx, by, "#ff7a1a", 8); ef.particula(bx, by, "#ffd84a", 4);
                 if (j.x < z.x + z.w && j.x + j.ancho > z.x && j.y < z.y + z.h && j.y + j.alto > z.y && j.recibirDano(this.dano)) {
                     FireDemon.quemar(j, F.quemadura.dano * this.e);
-                    ef.texto(j.centroX, j.y - 24, "¡QUEMADO!", "#ff9a3a"); ef.particula(j.centroX, j.centroY, "#ff7a1a", 14);
+                    ef.texto(j.centroX, j.y - 24, T("fQuemado"), "#ff9a3a"); ef.particula(j.centroX, j.centroY, "#ff7a1a", 14);
                 }
             }
             if (this.t <= 0) { this.estado = "recuperar"; this.t = this.tTotal = F.recuperarFrames / this.e; }
@@ -2498,7 +2635,7 @@ class ZonaVeneno {
             const k = Math.min(1, s.edad / 40);
             s.h = s.hObj * k * k * (3 - 2 * k) + Math.sin(s.edad * 0.05 + s.fase) * 4;
             s.fx = Math.max(-0.42, Math.min(0.42, s.fx + Math.sin(s.edad * 0.02 + s.fase) * 0.0016 * f));
-            if (Math.random() < 0.006 * f) ef.texto(this.x + s.fx * ancho, SUELO_Y - s.h - 16, "JA JA", "#ffcf6a");
+            if (Math.random() < 0.006 * f) ef.texto(this.x + s.fx * ancho, SUELO_Y - s.h - 16, T("jaJa"), "#ffcf6a");
             if (s.edad >= s.vida) { ef.particula(this.x + s.fx * ancho, SUELO_Y - s.h, "#ff9a2a", 5); this.calaveras.splice(i, 1); }
         }
 
@@ -3061,7 +3198,7 @@ class CinematicaM2 {
         if (this.negro > 0) { ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, 450); }
         if (this.tTexto) {
             ctx.globalAlpha = Math.min(1, (this.t - this.tTexto) / 40);
-            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.textAlign = "center"; ctx.fillText("MUNDO 3: EL PARQUE", ANCHO / 2, 450 / 2 + 12);
+            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.textAlign = "center"; ctx.fillText(T("mundo3"), ANCHO / 2, 450 / 2 + 12);
             ctx.globalAlpha = 1;
         }
     }
@@ -3127,8 +3264,8 @@ class CinematicaQuemado {
         if (this.negro > 0) { ctx.fillStyle = "rgba(0,0,0," + this.negro + ")"; ctx.fillRect(0, 0, ANCHO, ALTO); }
         if (this.tTexto) {
             ctx.globalAlpha = Math.min(1, (this.t - this.tTexto) / 40); ctx.textAlign = "center";
-            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText("MUNDO 4", ANCHO / 2, ALTO / 2);
-            ctx.fillStyle = "#ff7a3a"; ctx.font = "20px Arial"; ctx.fillText("EN CONSTRUCCIÓN", ANCHO / 2, ALTO / 2 + 35); ctx.globalAlpha = 1;
+            ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText(T("mundo4"), ANCHO / 2, ALTO / 2);
+            ctx.fillStyle = "#ff7a3a"; ctx.font = "20px Arial"; ctx.fillText(T("enConstruccion"), ANCHO / 2, ALTO / 2 + 35); ctx.globalAlpha = 1;
         }
     }
 }
@@ -3299,7 +3436,7 @@ function iniciarOleada() {
     if (oleada >= 40 && oleada <= 44) porAparecer = 11 + (oleada - 40);   // oleadas 40-44: menos monstruos (11, 12, 13, 14, 15)
     else if (oleada === 45) porAparecer = 30;                              // oleada 45: el doble que la 44
     if (oleada >= 4 && jugador.armaSecundaria === "pistola") {
-        jugador.darArma("9mm"); efectos.texto(ANCHO / 2, 150, "¡PISTOLA 9MM!", "#b0bec5");
+        jugador.darArma("9mm"); efectos.texto(ANCHO / 2, 150, T("f9mm"), "#b0bec5");
     }
     transicion = (oleada === 1 || oleada === 11 || oleada === 21 || oleada === 31) ? 120 : 0;     // pantalla negra al cambiar de Mundo
     ultimoSpawn = performance.now() - intervalo() + (transicion ? 2500 : 500);
@@ -3403,7 +3540,7 @@ function invocar(tipo) {                                     // el enemigo apare
 }
 function matarTodos() { enemigos = []; porAparecer = 0; }    // en la oleada 20 esto dispara la cinematica
 function activarHelicoptero() {                              // oleada 45: llega el apoyo aereo desde la izquierda
-    heli = new Helicoptero(); efectos.texto(ANCHO / 2, 150, "\u00a1APOYO A\u00c9REO!", "#7dff6b");
+    heli = new Helicoptero(); efectos.texto(ANCHO / 2, 150, T("fApoyo"), "#7dff6b");
     heliSndLlegada.currentTime = 0; heliSndLlegada.play().catch(() => {});      // sonido de llegada (una vez)
     if (!heliSndBucle.paused) heliSndBucle.pause();          // por si venia sonando de antes
 }
@@ -3662,7 +3799,7 @@ class CinematicaFinal {
         this.terminada = false; this.barras = 0;
         this.polvo = []; this.chispas = []; this.viento = [];
         this.dlg = null; this.cola = []; this.dicho = [false, false];
-        this.decir("¡Victoria, soldado! Vamos por ti.");
+        this.decir(T("dlgVictoria"));
         // teclado propio (el main bloquea el teclado durante la extraccion; estos oyentes siguen vivos)
         this._kd = (e) => {
             if (cineFinal !== this) return this.limpiar();
@@ -3746,7 +3883,7 @@ class CinematicaFinal {
             heli.vx = (tx - this.px) * 0.01;
             this.px += (tx - this.px) * 0.025 * f;
             this.py += (F.alturaHeli + Math.sin(this.crono * 0.03) * 3 - this.py) * 0.1 * f;
-            if (this.ft % 330 === 200 && !this.dlg && this.cola.length === 0) this.decir(["¡Date prisa, soldado!", "¡Agárrate a la soga!", "¡Por aquí!"][((this.ft / 330) | 0) % 3]);
+            if (this.ft % 330 === 200 && !this.dlg && this.cola.length === 0) this.decir([T("dlgDatePrisa"), T("dlgAgarrate"), T("dlgPorAqui")][((this.ft / 330) | 0) % 3]);
         } else if (this.fase !== "despega") {                      // en vilo, balanceandose
             heli.vx = Math.cos(this.t * 0.02) * 0.6;
             this.px += (this.xR + Math.sin(this.t * 0.02) * 5 - this.px) * 0.1 * f;
@@ -3757,7 +3894,7 @@ class CinematicaFinal {
         // ---- puerta y soga ----
         if (this.fase === "puerta") {
             this.puerta = Math.min(1, this.puerta + (1 / 30) * f);
-            if (this.puerta >= 1) { this.fase = "soga"; this.ft = 0; this.decir("¡Súbete, soldado!"); }
+            if (this.puerta >= 1) { this.fase = "soga"; this.ft = 0; this.decir(T("dlgSubete")); }
         } else if (this.fase === "soga") {
             this.ext = Math.min(1, this.ext + (1 / 55) * f);
             if (this.ext >= 1) { this.fase = "espera"; this.ft = 0; this.latigo = 1; efectos.sacudir(0.9); efectos.particula(this.xSoga(SUELO_Y), SUELO_Y - 4, "#8a8070", 8); }
@@ -3779,10 +3916,10 @@ class CinematicaFinal {
             if (subeAhora) { this.p = Math.min(1, this.p + F.velTrepa / (SUELO_Y - 58 - (heli.y + 18))); this.anim += 0.2; }
             const yM = this.yManos(), tx = this.xSoga(yM) - j.ancho / 2;
             j.x += (tx - j.x) * (this.p < 0.05 ? 0.35 : 1); j.y = yM + 7; j.velY = 0;
-            if (this.p > 0.33 && !this.dicho[0]) { this.dicho[0] = true; this.decir("¡Vamos, vamos!"); }
-            if (this.p > 0.68 && !this.dicho[1]) { this.dicho[1] = true; this.decir("¡Ya casi!"); }
+            if (this.p > 0.33 && !this.dicho[0]) { this.dicho[0] = true; this.decir(T("dlgVamos")); }
+            if (this.p > 0.68 && !this.dicho[1]) { this.dicho[1] = true; this.decir(T("dlgYaCasi")); }
             if (this.p >= 1) {
-                this.dentro = true; this.fase = "embarca"; this.ft = 0; this.decir("¡Te tengo!");
+                this.dentro = true; this.fase = "embarca"; this.ft = 0; this.decir(T("dlgTeTengo"));
                 efectos.luz(heli.x - 22 * heli.dir, heli.y + 6, 170, "255,215,150", 0.05); efectos.particula(heli.x - 22 * heli.dir, heli.y + 10, "#ffe9a8", 14);
             }
         }
@@ -3795,7 +3932,7 @@ class CinematicaFinal {
             if (this.ft > 30) { this.ext = Math.max(0, this.ext - (1 / 45) * f); this.puerta = Math.max(0, this.puerta - (1 / 34) * f); }
             if (this.ft > 30 && this.ext <= 0 && this.puerta <= 0) {
                 this.fase = "despega"; this.ft = 0; heli.dir = 1; this.sx = this.px; this.sy = this.py;
-                this.decir("¡Nos largamos de aquí!"); efectos.sacudir(1.4);
+                this.decir(T("dlgLargamos")); efectos.sacudir(1.4);
             }
         }
         if (this.fase === "despega") {                     // sube, acelera hacia la luna y se hace pequeño (perspectiva)
@@ -3964,12 +4101,12 @@ class CinematicaFinal {
             if (Math.abs(j.centroX - rx) < 80) {                 // keycap W: mantén para trepar
                 const kx = rx + 46, ky = SUELO_Y - 96 + Math.sin(ahora * 0.008) * 3;
                 ctx.fillStyle = "rgba(0,0,0,0.65)"; redondo(ctx, kx - 17, ky - 17, 34, 34, 6); ctx.fill(); ctx.strokeStyle = "#ffe9a8"; ctx.lineWidth = 2; ctx.stroke();
-                ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 22px Arial"; ctx.fillText("W", kx, ky + 8); ctx.font = "bold 13px Arial"; ctx.fillText("MANTÉN PARA TREPAR", kx, ky + 34);
-            } else { ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 20px Arial"; ctx.fillText(rx > j.centroX ? "¡ACÉRCATE A LA SOGA!  →" : "←  ¡ACÉRCATE A LA SOGA!", ANCHO / 2, 78); }
+                ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 22px Arial"; ctx.fillText("W", kx, ky + 8); ctx.font = "bold 13px Arial"; ctx.fillText(T("uiTrepar"), kx, ky + 34);
+            } else { ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 20px Arial"; ctx.fillText(rx > j.centroX ? T("uiAcercate") + "  →" : "←  " + T("uiAcercate"), ANCHO / 2, 78); }
         } else if (this.fase === "trepa") {                      // barra RESCATE + aviso si sueltas
             barra(ctx, ANCHO / 2 - 90, ALTO - 58, 180, 8, this.p, 1, "#7dff6b");
-            ctx.fillStyle = "#fff"; ctx.font = "bold 12px Arial"; ctx.fillText("RESCATE", ANCHO / 2, ALTO - 64);
-            if (!this.sube && !teclaArriba && this.ft > 30 && Math.floor(ahora / 350) % 2 === 0) { ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 18px Arial"; ctx.fillText("¡MANTÉN [W] PRESIONADA!", ANCHO / 2, 78); }
+            ctx.fillStyle = "#fff"; ctx.font = "bold 12px Arial"; ctx.fillText(T("uiRescate"), ANCHO / 2, ALTO - 64);
+            if (!this.sube && !teclaArriba && this.ft > 30 && Math.floor(ahora / 350) % 2 === 0) { ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 18px Arial"; ctx.fillText(T("uiMantenW"), ANCHO / 2, 78); }
         }
     }
 
@@ -3982,15 +4119,15 @@ class CinematicaFinal {
         ctx.fillStyle = gl; ctx.fillRect(-330, -330, 660, 660); ctx.restore();
         for (const c of this.chispas) { ctx.fillStyle = c.c; ctx.fillRect(c.x, c.y, c.w, c.w * 0.6); }
         ctx.save(); ctx.globalAlpha = e; ctx.textAlign = "center";
-        ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 20px Arial"; ctx.fillText("M I S I Ó N   C U M P L I D A", cx, 88);
+        ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 20px Arial"; ctx.fillText(T("uiMision"), cx, 88);
         ctx.translate(cx, 168); ctx.scale(0.5 + 0.5 * e, 0.5 + 0.5 * e); ctx.lineJoin = "round"; ctx.font = "bold 76px Arial";
-        ctx.lineWidth = 9; ctx.strokeStyle = "#3a1d00"; ctx.strokeText("¡VICTORIA TOTAL!", 0, 0);
-        ctx.fillStyle = gv(ctx, 0, -64, 0, 8, "#fff6b8", "#e08a00"); ctx.fillText("¡VICTORIA TOTAL!", 0, 0);
+        ctx.lineWidth = 9; ctx.strokeStyle = "#3a1d00"; ctx.strokeText(T("uiVictoria"), 0, 0);
+        ctx.fillStyle = gv(ctx, 0, -64, 0, 8, "#fff6b8", "#e08a00"); ctx.fillText(T("uiVictoria"), 0, 0);
         ctx.restore();
         ctx.save(); ctx.globalAlpha = e; ctx.textAlign = "center";
-        ctx.fillStyle = "#e8f0ff"; ctx.font = "22px Arial"; ctx.fillText("Sobreviviste a las " + MAX_OLEADA + " oleadas y escapaste de la autopista", cx, 232);
-        ctx.fillStyle = "#ffd700"; ctx.font = "bold 26px Arial"; ctx.fillText("PUNTOS: " + Math.floor(puntaje) + "   ·   RÉCORD: " + Math.floor(record), cx, 282);
-        if (this.aceptaSalir() && Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText("Clic o 'R' para jugar de nuevo", cx, 360); }
+        ctx.fillStyle = "#e8f0ff"; ctx.font = "22px Arial"; ctx.fillText(T("uiSobreviviste50")(MAX_OLEADA), cx, 232);
+        ctx.fillStyle = "#ffd700"; ctx.font = "bold 26px Arial"; ctx.fillText(T("puntosR")(Math.floor(puntaje), Math.floor(record)), cx, 282);
+        if (this.aceptaSalir() && Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(T("jugarDeNuevo"), cx, 360); }
         ctx.restore(); dibujarMira(ctx, jugador);
     }
 }
@@ -4092,31 +4229,31 @@ class CreditosFinales {
         const B = [];
         B.push({ tipo: "titulo", alt: 118 });
         B.push({ tipo: "sub", alt: 52 });
-        B.push({ tipo: "narrativa", txt: "Primero cayó la ciudad.", alt: 30 });
-        B.push({ tipo: "narrativa", txt: "Después, la frutería abrió los ojos,", alt: 30 });
-        B.push({ tipo: "narrativa", txt: "el parque dejó de ser un juego", alt: 30 });
-        B.push({ tipo: "narrativa", txt: "y la autopista se quedó sin salida.", alt: 30 });
-        B.push({ tipo: "narrativa", txt: "Pero tú nunca dejaste de disparar.", alt: 62 });
-        B.push({ tipo: "seccion", txt: "DESARROLLADORES DEL CÓDIGO DEL JUEGO", alt: 78 });
+        B.push({ tipo: "narrativa", txt: T("credN1"), alt: 30 });
+        B.push({ tipo: "narrativa", txt: T("credN2"), alt: 30 });
+        B.push({ tipo: "narrativa", txt: T("credN3"), alt: 30 });
+        B.push({ tipo: "narrativa", txt: T("credN4"), alt: 30 });
+        B.push({ tipo: "narrativa", txt: T("credN5"), alt: 62 });
+        B.push({ tipo: "seccion", txt: T("credDevs"), alt: 78 });
         B.push({ tipo: "logos", alt: 132 });
-        B.push({ tipo: "seccion", txt: "SONIDOS", alt: 74 });
-        B.push({ tipo: "item", txt: "Efectos de Freesound.org:", alt: 30 });
+        B.push({ tipo: "seccion", txt: T("credSonidos"), alt: 74 });
+        B.push({ tipo: "item", txt: T("credFrees"), alt: 30 });
         B.push({ tipo: "frees", txt: "SilverIllusionist – Molotov/Explosions (CC BY 4.0)", alt: 27 });
         B.push({ tipo: "frees", txt: "smill.and.welson – Kar98k Shot (CC BY-NC 4.0)", alt: 27 });
         B.push({ tipo: "frees", txt: "designerschoice – Nerf Big Machine Gun (CC BY 4.0)", alt: 27 });
         B.push({ tipo: "frees", txt: "oneshotofficial – 9mm pistol rapid fire (CC BY 4.0)", alt: 38 });
-        B.push({ tipo: "item", txt: "Sonidos de los monstruos y doblaje: DRAGOBHICH", alt: 34 });
-        B.push({ tipo: "seccion", txt: "MÚSICA", alt: 74 });
-        B.push({ tipo: "item", txt: "DRAGOBHICH — guitarrista y compositor", alt: 34 });
-        B.push({ tipo: "seccion", txt: "CREADOR DEL JUEGO", alt: 74 });
+        B.push({ tipo: "item", txt: T("credDoblaje"), alt: 34 });
+        B.push({ tipo: "seccion", txt: T("credMusica"), alt: 74 });
+        B.push({ tipo: "item", txt: T("credCompositor"), alt: 34 });
+        B.push({ tipo: "seccion", txt: T("credCreador"), alt: 74 });
         B.push({ tipo: "grande", txt: "DRAGOBHICH", alt: 52 });
-        B.push({ tipo: "seccion", txt: "CREADOR DE IDEAS", alt: 74 });
+        B.push({ tipo: "seccion", txt: T("credIdeas"), alt: 74 });
         B.push({ tipo: "grande", txt: "DRAGOBHICH", alt: 52 });
-        B.push({ tipo: "seccion", txt: "GRACIAS ESPECIAL", alt: 74 });
-        B.push({ tipo: "corazon", txt: "Gracias a BARLAMXQ por probar nuestra beta ❤", alt: 48 });
-        B.push({ tipo: "seccion", txt: "PRÓXIMO LANZAMIENTO", alt: 74 });
+        B.push({ tipo: "seccion", txt: T("credGraciasTit"), alt: 74 });
+        B.push({ tipo: "corazon", txt: T("credBarlam"), alt: 48 });
+        B.push({ tipo: "seccion", txt: T("credProximo"), alt: 74 });
         B.push({ tipo: "grande", txt: "THE MONSTERS_ROBLOX", alt: 52 });
-        B.push({ tipo: "hecho", txt: "Hecho en: Canvas 2D HTML5", alt: 46 });
+        B.push({ tipo: "hecho", txt: T("credHecho"), alt: 46 });
         return B;
     }
 
@@ -4257,13 +4394,13 @@ class CreditosFinales {
             n++;
             if (y > -170 && y < ALTO + 70) {
                 if (b.tipo === "titulo") {
-                    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 17px Arial"; ctx.fillText("E S C A P A S T E   D E   L A   P A N D E M I A", x, y);
+                    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 17px Arial"; ctx.fillText(T("credEscapaste"), x, y);
                     ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 58px Arial";
                     ctx.strokeText("THE MONSTER", x, y + 58); 
                     const g = ctx.createLinearGradient(0, y + 8, 0, y + 60); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
                     ctx.fillStyle = g; ctx.fillText("THE MONSTER", x, y + 58);
                 } else if (b.tipo === "sub") {
-                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial"; ctx.fillText("C R É D I T O S   F I N A L E S", x, y);
+                    ctx.fillStyle = "#ffd700"; ctx.font = "bold 24px Arial"; ctx.fillText(T("credSub"), x, y);
                 } else if (b.tipo === "narrativa") {                      // el cuento de entrada (injerto de Claude)
                     ctx.fillStyle = "#fff"; ctx.font = "italic 18px Georgia"; ctx.fillText(b.txt, x, y);
                 } else if (b.tipo === "seccion") {
@@ -4324,13 +4461,13 @@ class CreditosFinales {
         ctx.restore();
         ctx.textAlign = "center";
         ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 44px Arial";
-        ctx.strokeText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
+        ctx.strokeText(T("credGraciasJugar"), ANCHO / 2, 170);
         const g = ctx.createLinearGradient(0, 130, 0, 175); g.addColorStop(0, "#fff6b8"); g.addColorStop(1, "#e08a00");
-        ctx.fillStyle = g; ctx.fillText("¡GRACIAS POR JUGAR!", ANCHO / 2, 170);
-        ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText("THE MONSTER 1.0.0 — de Venezuela, solo Venezuela y ya", ANCHO / 2, 225);
-        ctx.fillStyle = "#9fb3c8"; ctx.font = "italic 17px Georgia"; ctx.fillText("Tras el muro estás a salvo... por ahora.", ANCHO / 2, 258);   // la linea de Claude
+        ctx.fillStyle = g; ctx.fillText(T("credGraciasJugar"), ANCHO / 2, 170);
+        ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText(T("credVenezuela"), ANCHO / 2, 225);
+        ctx.fillStyle = "#9fb3c8"; ctx.font = "italic 17px Georgia"; ctx.fillText(T("credMuro"), ANCHO / 2, 258);   // la linea de Claude
         ctx.fillStyle = "#ff8aa8"; ctx.font = "24px Arial"; ctx.fillText("❤", ANCHO / 2, 296);
-        if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText("Clic o 'R' para volver a jugar", ANCHO / 2, 350); }
+        if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(T("credVolver"), ANCHO / 2, 350); }
     }
 }
 
@@ -4346,7 +4483,7 @@ function iniciarCinematica() {
 }
 function iniciarFinParque() {                                // vencer a Diederzeit: con 15+ molotovs usadas el parque se quema
     enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
-    cine = molotovsUsadas >= 15 ? new CinematicaQuemado(jugador, efectos) : new TransicionMundo(jugador, efectos, "MUNDO 4", "EN CONSTRUCCIÓN");
+    cine = molotovsUsadas >= 15 ? new CinematicaQuemado(jugador, efectos) : new TransicionMundo(jugador, efectos, T("mundo4"), T("enConstruccion"));
 }
 function finCinematica() {                                   // cada cinematica dice con que oleada sigue el juego
     const sig = cine.sigOleada; if (cine.quemado) parqueQuemado = true;
@@ -4471,7 +4608,7 @@ function actualizar() {
         tDrop = ahora;
         const rx = Math.random() * 800 + 50;
         if (oleada % 3 === 0 && !j.tieneEscopeta && !drops.some((d) => d.tipo === "escopeta") && Math.random() < 0.10) drops.push(new Drop(rx, "escopeta"));
-        else { const tipo = tablaDrop(); drops.push(new Drop(rx, tipo)); if (tipo === "m4") efectos.texto(ANCHO / 2, 150, "¡RIFLE M4 DETECTADO!", "#00e5ff"); }
+        else { const tipo = tablaDrop(); drops.push(new Drop(rx, tipo)); if (tipo === "m4") efectos.texto(ANCHO / 2, 150, T("fM4"), "#00e5ff"); }
     }
     for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i];
@@ -4562,7 +4699,7 @@ function marcador() {
         ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText(T("prepOleada")(oleada + 1), ANCHO / 2, 65);
     } else ctx.fillText(T("oleada") + " " + oleada + " / " + MAX_OLEADA, ANCHO / 2, 30);
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 18px Arial";
-    ctx.fillText("PUNTOS: " + Math.floor(puntaje) + " | RÉCORD: " + Math.floor(record), ANCHO / 2, enDescanso ? 90 : 55);
+    ctx.fillText(T("puntosR2")(Math.floor(puntaje), Math.floor(record)), ANCHO / 2, enDescanso ? 90 : 55);
     if (combo >= 3) { ctx.fillStyle = "#ffea00"; ctx.font = "bold 22px Arial"; ctx.fillText("COMBO X" + (1 + Math.floor(combo / 3) * 0.5).toFixed(1), ANCHO / 2, enDescanso ? 115 : 85); }
     ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "12px Arial";
     ctx.fillText(T("granadas") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.granadas, 20, 106);
@@ -4572,92 +4709,6 @@ function marcador() {
         ctx.textAlign = "center"; ctx.fillStyle = "#cfefff"; ctx.font = "bold 15px Arial"; ctx.fillText("DIEDERZEIT · El Silencio del Tiempo", ANCHO / 2, 108);
         barra(ctx, ANCHO / 2 - 150, 116, 300, 10, boss.hp, boss.maxHp, "#4df3ff");
     }
-}
-
-// ---------- Configuracion (PASO 2: controles reasignables + idioma es/en) ----------
-const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "p" } };
-try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
-const guardarCFG = () => { try { localStorage.setItem("cfgMonster", JSON.stringify(CFG)); } catch (e) {} };
-// Las flechas y el ESPACIO quedan como alias permanentes (nunca se desactivan)
-const TXT = {
-    es: {
-        config: "AJUSTES", configTitulo: "CONFIGURACIÓN", controles: "CONTROLES", idioma: "IDIOMA",
-        volver: "VOLVER", pulsa: "PULSA UNA TECLA...", escHint: "ESC volver · clic en una fila para reasignar esa tecla",
-        hintMenu: "Haz clic en un botón o pulsa ENTER para jugar",
-        despedida: "Gracias por jugar. Ya puedes cerrar la pestaña.",
-        volverMenu: "Clic para volver al menú",
-        pausaT: "PAUSA", pausaL: (t) => "Haz clic o pulsa " + t + " para continuar",
-        reintento: "Clic o 'R' para reintentar", jugarDeNuevo: "Clic o 'R' para jugar de nuevo",
-        sobreviviste: "¡HAS SOBREVIVIDO!",
-        puntaje: (p, o) => "Puntaje final: " + p + "  ·  Oleada " + o,
-        puntajeSolo: (p) => "Puntaje final: " + p,
-        oleada: "OLEADA", oleadaComp: (o) => "¡OLEADA " + o + " COMPLETADA!",
-        prepOleada: (o) => "Preparando oleada " + o + "...",
-        recargando: "RECARGANDO...", recargandoL: "RECARGANDO",
-        dash: "Dash", bullet: "Bullet Time", granadas: "Granadas", molotovs: "Molotovs",
-        c1: "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
-        c2: "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa",
-        aIzq: "Izquierda", aDer: "Derecha", aAbajo: "Agacharse", aSaltar: "Saltar", aRec: "Recargar",
-        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Granada", aPausa: "Pausa",
-        de: "UN JUEGO DE DRAGOBHICH",
-        espacio: "ESPACIO",
-    },
-    en: {
-        config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
-        volver: "BACK", pulsa: "PRESS A KEY...", escHint: "ESC back · click a row to rebind that key",
-        hintMenu: "Click a button or press ENTER to play",
-        despedida: "Thanks for playing. You can close the tab now.",
-        volverMenu: "Click to return to the menu",
-        pausaT: "PAUSED", pausaL: (t) => "Click or press " + t + " to continue",
-        reintento: "Click or 'R' to retry", jugarDeNuevo: "Click or 'R' to play again",
-        sobreviviste: "YOU SURVIVED!",
-        puntaje: (p, o) => "Final score: " + p + "  ·  Wave " + o,
-        puntajeSolo: (p) => "Final score: " + p,
-        oleada: "WAVE", oleadaComp: (o) => "WAVE " + o + " CLEARED!",
-        prepOleada: (o) => "Preparing wave " + o + "...",
-        recargando: "RELOADING...", recargandoL: "RELOADING",
-        dash: "Dash", bullet: "Bullet Time", granadas: "Grenades", molotovs: "Molotovs",
-        c1: "A/D move · W/Space jump · S crouch & pick up items · Shift dash",
-        c2: "Click shoot · R reload · 1/2/3 weapons · E grenade · F Bullet Time · P pause",
-        aIzq: "Move left", aDer: "Move right", aAbajo: "Crouch", aSaltar: "Jump", aRec: "Reload",
-        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Grenade", aPausa: "Pause",
-        de: "A GAME BY DRAGOBHICH",
-        espacio: "SPACE",
-    },
-};
-const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
-const teclaBonita = (k) => (k === " " ? T("espacio") : String(k).toUpperCase());
-const ACCIONES_TECLAS = [["izq", "aIzq"], ["der", "aDer"], ["abajo", "aAbajo"], ["saltar", "aSaltar"], ["recargar", "aRec"], ["dash", "aDash"], ["bullet", "aBullet"], ["granada", "aGranada"], ["pausa", "aPausa"]];
-let menuSeccion = null, esperandoTecla = null, ZONAS_CONFIG = [];
-
-function dibujarConfig() {
-    ZONAS_CONFIG = [];
-    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 38px Arial";
-    ctx.strokeText(T("configTitulo"), ANCHO / 2, 62);
-    ctx.fillStyle = "#ffd700"; ctx.fillText(T("configTitulo"), ANCHO / 2, 62);
-    const fila = (y, txt, accion, extra) => {
-        const enc = Math.abs(jugador.mira.y - y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240;
-        if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 240, y - 15, 480, 30); }
-        ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = 2; ctx.strokeRect(ANCHO / 2 - 240, y - 15, 480, 30);
-        ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 16px Arial"; ctx.textAlign = "left";
-        ctx.fillText(txt, ANCHO / 2 - 225, y + 6);
-        if (extra) {
-            ctx.fillStyle = esperandoTecla ? "#ffe9a8" : "#8fd0ff"; ctx.textAlign = "right";
-            ctx.fillText(extra, ANCHO / 2 + 225, y + 6); ctx.textAlign = "center";
-        }
-        ZONAS_CONFIG.push({ y, accion });
-    };
-    if (menuSeccion === "controles") {
-        ACCIONES_TECLAS.forEach(([id, lbl], n) => fila(105 + n * 34, T(lbl), () => { esperandoTecla = id; }, esperandoTecla === id ? T("pulsa") : teclaBonita(CFG.teclas[id])));
-        fila(105 + 9 * 34 + 10, T("volver"), () => { menuSeccion = "config"; esperandoTecla = null; });
-        ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial"; ctx.fillText(T("escHint"), ANCHO / 2, ALTO - 10);
-    } else {
-        fila(180, T("controles"), () => { menuSeccion = "controles"; esperandoTecla = null; });
-        fila(250, T("idioma"), () => { CFG.idioma = CFG.idioma === "es" ? "en" : "es"; guardarCFG(); }, CFG.idioma === "es" ? "Español" : "English");
-        fila(320, T("volver"), () => { menuSeccion = null; });
-    }
-    dibujarMira(ctx, jugador);                               // la mira vive tambien en el panel
 }
 
 // ---------- Menu principal (PLAY / EXIT, con titulo y version del Jefe) ----------
@@ -4796,10 +4847,10 @@ function dibujar() {
     if (transicion > 0) {                                        // pantalla negra de cambio de Mundo
         ctx.fillStyle = "rgba(0,0,0," + (transicion / 120) + ")"; ctx.fillRect(0, 0, ANCHO, ALTO);
         ctx.globalAlpha = Math.min(1, transicion / 40); ctx.textAlign = "center";
-        ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText(oleada > 30 ? "MUNDO 4" : oleada > 20 ? "MUNDO 3: EL PARQUE" : oleada > 10 ? "MUNDO 2" : "MUNDO 1", ANCHO / 2, ALTO / 2);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 40px Arial"; ctx.fillText(oleada > 30 ? T("mundo4") : oleada > 20 ? T("mundo3") : oleada > 10 ? T("mundo2") : T("mundo1"), ANCHO / 2, ALTO / 2);
         ctx.fillStyle = oleada > 10 ? "#ff3333" : "#9fb3c8"; ctx.font = "20px Arial";
-        if (oleada > 30) ctx.fillText("EN CONSTRUCCIÓN", ANCHO / 2, ALTO / 2 + 35);
-        else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
+        if (oleada > 30) ctx.fillText(T("enConstruccion"), ANCHO / 2, ALTO / 2 + 35);
+        else if (oleada <= 20) ctx.fillText(oleada > 10 ? T("fruteriaTerror") : T("laCiudad"), ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
     if (estado === "inicio" || estado === "salido") dibujarMenu();
