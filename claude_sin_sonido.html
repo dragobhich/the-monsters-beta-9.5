@@ -668,7 +668,7 @@ class Jugador {
         if (this.recargando) {
             const progreso = Math.min(1, (performance.now() - this.inicioRecarga) / TIEMPO_RECARGA);
             ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial"; ctx.textAlign = "center";
-            ctx.fillText("RECARGANDO...", this.centroX, this.centroY - 40);
+            ctx.fillText(T("recargando"), this.centroX, this.centroY - 40);
             ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(this.centroX - 25, this.centroY - 30, 50, 6);
             ctx.fillStyle = "#ffd700"; ctx.fillRect(this.centroX - 25, this.centroY - 30, 50 * progreso, 6);
         }
@@ -780,9 +780,9 @@ function dibujarHUD(ctx, j) {
 
     // --- Dash y Bullet Time ---
     const listo = 1 - j.dashCooldown / JUGADOR.dash.cooldown;
-    ctx.fillStyle = "#fff"; ctx.fillText("Dash [Shift]", 20, 62);
+    ctx.fillStyle = "#fff"; ctx.fillText(T("dash") + " [" + teclaBonita(CFG.teclas.dash) + "]", 20, 62);
     barra(ctx, 120, 53, 100, 10, listo, 1, listo >= 1 ? "#00e5ff" : "#555");
-    ctx.fillStyle = "#fff"; ctx.fillText("Bullet Time [F]", 20, 84);
+    ctx.fillStyle = "#fff"; ctx.fillText(T("bullet") + " [" + teclaBonita(CFG.teclas.bullet) + "]", 20, 84);
     barra(ctx, 120, 75, 100, 10, j.adrenalina, 100, j.adrenalina >= 100 ? "#00e5ff" : "#555");
 }
 
@@ -831,7 +831,7 @@ function dibujarArmas(ctx, j, mundo2) {
             const tipo = a.municion, balas = j.municion[tipo];
             ctx.font = "bold 16px Arial";
             ctx.fillStyle = activo && j.recargando ? "#ffd700" : balas === 0 ? "#ff4d4d" : "#fff";
-            ctx.fillText(activo && j.recargando ? "RECARGANDO" : balas + " / " + MUNICION[tipo].cargador, 10, 39);
+            ctx.fillText(activo && j.recargando ? T("recargandoL") : balas + " / " + MUNICION[tipo].cargador, 10, 39);
             if (tipo === "pistola") { ctx.font = "12px Arial"; ctx.fillStyle = "#aaa"; ctx.textAlign = "right"; ctx.fillText("cargadores: " + j.cargadores, w - 8, 39); }
         }
         ctx.restore();
@@ -3410,15 +3410,15 @@ function activarHelicoptero() {                              // oleada 45: llega
 
 // ---------- Sonidos del helicoptero (metidos en el HTML en base64: sigue siendo UN solo archivo) ----------
 // heliSndLlegada: las helices al llegar (suena una vez). heliSndBucle: trrrrr constante mientras patrulla (oleadas 45-50).
-const heliSndLlegada = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");
-const heliSndBucle = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");
+const heliSndLlegada = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
+const heliSndBucle = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
 heliSndLlegada.volume = 0.45;
 heliSndBucle.volume = 0.3; heliSndBucle.loop = true;
 
 // ---------- Rugidos del Jefe Musculoso (grabados por el jefe Drago en persona) ----------
 // Un Musculoso ruge UNA sola vez mientras esta vivo: 50% de probabilidad para cada rugido.
 // Al empezar otra oleada se restaura y puede volver a rugir una vez.
-const sndRugidosMusculoso = [new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="), new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==")];
+const sndRugidosMusculoso = [new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="), new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")];
 sndRugidosMusculoso[0].volume = 0.5; sndRugidosMusculoso[1].volume = 0.5;
 function rugirMusculoso() {
     const s = sndRugidosMusculoso[Math.random() < 0.5 ? 0 : 1];   // 50 y 50
@@ -3428,10 +3428,10 @@ function rugirMusculoso() {
 // ---------- Disparos del jugador (uno por arma; las que no tienen audio todavia suenan en silencio) ----------
 // La pistola y la 9mm son la misma arma mejorada: comparten disparo.
 const SND_DISPAROS = {
-    pistola: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    "9mm": new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    m4: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
+    pistola: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    "9mm": new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    escopeta: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    m4: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
 };
 for (const k in SND_DISPAROS) SND_DISPAROS[k].volume = 0.55;
 function sonarDisparo(arma) {
@@ -3440,9 +3440,9 @@ function sonarDisparo(arma) {
     s.currentTime = 0; s.play().catch(() => {});
 }
 const SND_RECARGAS = {   // saca cargador > mete cargador > raquea (pistola) | clack-clack de bomba (escopeta)
-    pistola: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="), "9mm": new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    m4: new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==")   // palanca del Barrett M82A1: taca-tac (550 ms)
+    pistola: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="), "9mm": new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    escopeta: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    m4: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")   // palanca del Barrett M82A1: taca-tac (550 ms)
 };
 for (const k in SND_RECARGAS) SND_RECARGAS[k].volume = 0.6;
 function sonarRecarga(arma) {
@@ -3452,12 +3452,12 @@ function sonarRecarga(arma) {
 }
 
 // ---------- Explosiones: la granada y los cohetes del heli comparten el BOOM del M67 de Drago ----------
-const SND_EXPLOSION = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");
+const SND_EXPLOSION = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
 SND_EXPLOSION.volume = 0.55;
 function sonarExplosion() { SND_EXPLOSION.currentTime = 0; SND_EXPLOSION.play().catch(() => {}); }
 
 // ---------- Molotov: cristal rompiendose + fuego prendido (el mejor estallido de los 7 del WAV) ----------
-const SND_MOLOTOV = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");
+const SND_MOLOTOV = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
 SND_MOLOTOV.volume = 0.5;
 function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(() => {}); }
 
@@ -3465,8 +3465,8 @@ function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(
 // Solo UN portador puede estar vivo a la vez. Al nacer, ruge una vez con voz procesada
 // (mas grave, mas fuerte y con reverb de cripta: cortesia del Laboratorio Frances).
 const SND_ZOMBI_RARO = [
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
 ];
 SND_ZOMBI_RARO.forEach(a => { a.volume = 0.65; });
 let zombiPortador = null;                        // referencia al zombie elegido (se libera al morir)
@@ -3479,13 +3479,13 @@ function rugirPortador(z) {
 // ---------- JEFE ROSA: rugido de bestia (2 variantes 50/50), esfuerzo del salto y pisadas ----------
 // Tratamiento del Jefe: pitch abajo, drive de growl, sub-bajo de 45-60Hz y reverb. Un leon no miaulla.
 const SND_ROSA_ENTRADA = [
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
 ];
-const SND_ROSA_SALTO = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");
+const SND_ROSA_SALTO = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
 const SND_ROSA_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
 ];
 SND_ROSA_ENTRADA.forEach(a => { a.volume = 0.6; });
 SND_ROSA_SALTO.volume = 0.6;
@@ -3497,11 +3497,11 @@ function sonarPasoRosa() { const a = SND_ROSA_PASOS[Math.random() < 0.5 ? 0 : 1]
 // ---------- FIRE DEMON (entrada epica: tierra + rugido + risa demoniaca) y CALAVERAS DEL VENENO ----------
 // Anti-saturacion: con mil Fire Demons y mil calaveras en pantalla, estos frenos evitan el coro
 // de la quinta sinfonia de Beethoven. Volumenes BAJOS a proposito: el veneno susurra, no grita.
-const SND_DEMON_ENTRADA = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="); SND_DEMON_ENTRADA.volume = 0.55;
+const SND_DEMON_ENTRADA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_DEMON_ENTRADA.volume = 0.55;
 const SND_CALAVERAS = [
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==")
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")
 ];
 SND_CALAVERAS[0].volume = 0.30; SND_CALAVERAS[1].volume = 0.30; SND_CALAVERAS[2].volume = 0.28;
 let tUltimoDemon = 0, tUltimaCalavera = 0;              // ultimas vez que sonaron (ms)
@@ -3521,7 +3521,7 @@ function sonarCalavera() {
 }
 
 // ---------- NINO POSEIDO: llanto/risita con vibrato fantasmal (pitch arriba + cuarto vacio) ----------
-const SND_NINO = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="); SND_NINO.volume = 0.45;
+const SND_NINO = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_NINO.volume = 0.45;
 let tUltimoNino = 0;
 function sonarNino(gapMs = 800, prob = 1) {
     const t = performance.now();
@@ -3532,12 +3532,12 @@ function sonarNino(gapMs = 800, prob = 1) {
 
 // --- DIEDERZEIT: el bloque de minerales camina y apuna ---
 const SND_DIEDER_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),   // paso fuerte de granito
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="),   // paso fuerte variante
-    new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==")    // paso medio
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),   // paso fuerte de granito
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),   // paso fuerte variante
+    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")    // paso medio
 ];
 SND_DIEDER_PASOS.forEach(a => a.volume = 0.55);
-const SND_DIEDER_ESTOCA = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=="); SND_DIEDER_ESTOCA.volume = 0.6;
+const SND_DIEDER_ESTOCA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_DIEDER_ESTOCA.volume = 0.6;
 let tUltimoDied = 0;
 function sonarEstocaDieder() {
     const t = performance.now();
@@ -3551,9 +3551,9 @@ function sonarPasoDieder(z) {
     snd.currentTime = 0; snd.play().catch(() => {});
 }
 // --- MUSICA MUNDO 1: la cancion del Jefe en dos capas (suave + tension segun la vida) ---
-const SND_M1_T1 = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
-const SND_M1_T2 = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");      // TENSION 2 (30-20%): la misma idea con mas furia
-const SND_M1_CURA = new Audio("data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
+const SND_M1_T1 = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
+const SND_M1_T2 = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");      // TENSION 2 (30-20%): la misma idea con mas furia
+const SND_M1_CURA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
 SND_M1_T1.loop = true; SND_M1_T2.loop = true; SND_M1_CURA.loop = true;
 let musM1Activa = false, musM1Objetivo = "calma", musM1Modo = "calma";
 const CAPAS_M1 = [["t1", SND_M1_T1, 0.45], ["t2", SND_M1_T2, 0.5], ["cura", SND_M1_CURA, 0.38]];
@@ -4361,29 +4361,35 @@ document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (/^f(5|6|7|8|9|1[0-2])$/.test(k)) { e.preventDefault(); if (estado !== "inicio") dev.tecla(e); return; }   // F5-F12: menu de desarrollador
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k)) e.preventDefault();
+    if (estado === "inicio" && menuSeccion) {                    // PASO 2: panel de configuracion (captura de tecla y ESC)
+        if (esperandoTecla) { if (k !== "escape") { CFG.teclas[esperandoTecla] = k; guardarCFG(); } esperandoTecla = null; return; }
+        if (k === "escape") { menuSeccion = menuSeccion === "controles" ? "config" : null; return; }
+        if (k === "enter" && menuSeccion === "config") { menuSeccion = null; return; }
+        return;
+    }
     if (estado === "inicio") { if (k === "enter") reiniciar(); return; }
     if (estado === "salido") return;
     if (estado === "muerto" || estado === "ganado") { if (k === "r" || k === " ") reiniciar(); return; }
-    if (k === "p") { estado = estado === "pausa" ? "jugando" : "pausa"; return; }
+    if (k === CFG.teclas.pausa) { estado = estado === "pausa" ? "jugando" : "pausa"; return; }
     if (estado !== "jugando" || cine) return;
     if (cineFinal) { if (k === "w" || k === "arrowup") teclaArriba = true; return; }   // en la extraccion: solo trepar
 
-    if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = true;
-    if (k === "arrowright" || k === "d") jugador.entrada.derecha = true;
-    if (k === "arrowdown" || k === "s") jugador.entrada.abajo = true;
-    if (k === "arrowup" || k === "w" || k === " ") jugador.saltar();
+    if (k === "arrowleft" || k === CFG.teclas.izq) jugador.entrada.izquierda = true;
+    if (k === "arrowright" || k === CFG.teclas.der) jugador.entrada.derecha = true;
+    if (k === "arrowdown" || k === CFG.teclas.abajo) jugador.entrada.abajo = true;
+    if (k === "arrowup" || k === CFG.teclas.saltar || k === " ") jugador.saltar();
     if (e.repeat) return;
-    if (k === "r") jugador.recargar();
-    if (k === "shift") jugador.dash();
-    if (k === "f") jugador.activarBulletTime();
-    if (k === "e") lanzarGranada();
+    if (k === CFG.teclas.recargar) jugador.recargar();
+    if (k === CFG.teclas.dash) jugador.dash();
+    if (k === CFG.teclas.bullet) jugador.activarBulletTime();
+    if (k === CFG.teclas.granada) lanzarGranada();
     if (k === "1" || k === "2" || k === "3") jugador.cambiarArma(Number(k), oleada > 10);
 });
 document.addEventListener("keyup", (e) => {
     const k = e.key.toLowerCase();
-    if (k === "arrowleft" || k === "a") jugador.entrada.izquierda = false;
-    if (k === "arrowright" || k === "d") jugador.entrada.derecha = false;
-    if (k === "arrowdown" || k === "s") jugador.entrada.abajo = false;
+    if (k === "arrowleft" || k === CFG.teclas.izq) jugador.entrada.izquierda = false;
+    if (k === "arrowright" || k === CFG.teclas.der) jugador.entrada.derecha = false;
+    if (k === "arrowdown" || k === CFG.teclas.abajo) jugador.entrada.abajo = false;
     if (k === "w" || k === "arrowup") teclaArriba = false;
 });
 canvas.addEventListener("mousemove", (e) => {
@@ -4392,7 +4398,13 @@ canvas.addEventListener("mousemove", (e) => {
     jugador.mira.y = (e.clientY - r.top) * (canvas.height / r.height);
 });
 canvas.addEventListener("mousedown", () => {
-    if (estado === "inicio") { const b = botonEncima(); if (b) b.accion(); return; }   // solo PLAY/EXIT: nada de reiniciar por clicear en el vacio
+    if (estado === "inicio") {
+        if (menuSeccion) {                           // PASO 2: clic en las filas del panel de configuracion
+            const z = ZONAS_CONFIG.find((q) => Math.abs(jugador.mira.y - q.y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240);
+            if (z) z.accion(); return;
+        }
+        const b = botonEncima(); if (b) b.accion(); return;   // solo PLAY/EXIT/CONFIG: nada de reiniciar por clicear en el vacio
+    }
     if (estado === "salido") { estado = "inicio"; return; }
     if (estado === "muerto" || estado === "ganado") { reiniciar(); return; }
     if (estado === "pausa") { estado = "jugando"; return; }
@@ -4546,15 +4558,15 @@ function actualizar() {
 function marcador() {
     ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "bold 20px Arial";
     if (enDescanso) {
-        ctx.fillStyle = "#57e389"; ctx.fillText("¡OLEADA " + oleada + " COMPLETADA!", ANCHO / 2, 40);
-        ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText("Preparando oleada " + (oleada + 1) + "...", ANCHO / 2, 65);
-    } else ctx.fillText("OLEADA " + oleada + " / " + MAX_OLEADA, ANCHO / 2, 30);
+        ctx.fillStyle = "#57e389"; ctx.fillText(T("oleadaComp")(oleada), ANCHO / 2, 40);
+        ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.fillText(T("prepOleada")(oleada + 1), ANCHO / 2, 65);
+    } else ctx.fillText(T("oleada") + " " + oleada + " / " + MAX_OLEADA, ANCHO / 2, 30);
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 18px Arial";
     ctx.fillText("PUNTOS: " + Math.floor(puntaje) + " | RÉCORD: " + Math.floor(record), ANCHO / 2, enDescanso ? 90 : 55);
     if (combo >= 3) { ctx.fillStyle = "#ffea00"; ctx.font = "bold 22px Arial"; ctx.fillText("COMBO X" + (1 + Math.floor(combo / 3) * 0.5).toFixed(1), ANCHO / 2, enDescanso ? 115 : 85); }
     ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "12px Arial";
-    ctx.fillText("Granadas [E]: " + jugador.granadas, 20, 106);
-    if (jugador.molotovs > 0 || (oleada > 20 && oleada <= 30)) { ctx.fillStyle = "#ffb74d"; ctx.fillText("Molotovs [E]: " + jugador.molotovs, 20, 122); ctx.fillStyle = "#fff"; }
+    ctx.fillText(T("granadas") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.granadas, 20, 106);
+    if (jugador.molotovs > 0 || (oleada > 20 && oleada <= 30)) { ctx.fillStyle = "#ffb74d"; ctx.fillText(T("molotovs") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.molotovs, 20, 122); ctx.fillStyle = "#fff"; }
     const boss = enemigos.find((z) => z.tipo === "diederzeit");                 // nombre y vida de DIEDERZEIT
     if (boss) {
         ctx.textAlign = "center"; ctx.fillStyle = "#cfefff"; ctx.font = "bold 15px Arial"; ctx.fillText("DIEDERZEIT · El Silencio del Tiempo", ANCHO / 2, 108);
@@ -4562,29 +4574,118 @@ function marcador() {
     }
 }
 
+// ---------- Configuracion (PASO 2: controles reasignables + idioma es/en) ----------
+const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "p" } };
+try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
+const guardarCFG = () => { try { localStorage.setItem("cfgMonster", JSON.stringify(CFG)); } catch (e) {} };
+// Las flechas y el ESPACIO quedan como alias permanentes (nunca se desactivan)
+const TXT = {
+    es: {
+        config: "AJUSTES", configTitulo: "CONFIGURACIÓN", controles: "CONTROLES", idioma: "IDIOMA",
+        volver: "VOLVER", pulsa: "PULSA UNA TECLA...", escHint: "ESC volver · clic en una fila para reasignar esa tecla",
+        hintMenu: "Haz clic en un botón o pulsa ENTER para jugar",
+        despedida: "Gracias por jugar. Ya puedes cerrar la pestaña.",
+        volverMenu: "Clic para volver al menú",
+        pausaT: "PAUSA", pausaL: (t) => "Haz clic o pulsa " + t + " para continuar",
+        reintento: "Clic o 'R' para reintentar", jugarDeNuevo: "Clic o 'R' para jugar de nuevo",
+        sobreviviste: "¡HAS SOBREVIVIDO!",
+        puntaje: (p, o) => "Puntaje final: " + p + "  ·  Oleada " + o,
+        puntajeSolo: (p) => "Puntaje final: " + p,
+        oleada: "OLEADA", oleadaComp: (o) => "¡OLEADA " + o + " COMPLETADA!",
+        prepOleada: (o) => "Preparando oleada " + o + "...",
+        recargando: "RECARGANDO...", recargandoL: "RECARGANDO",
+        dash: "Dash", bullet: "Bullet Time", granadas: "Granadas", molotovs: "Molotovs",
+        c1: "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+        c2: "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa",
+        aIzq: "Izquierda", aDer: "Derecha", aAbajo: "Agacharse", aSaltar: "Saltar", aRec: "Recargar",
+        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Granada", aPausa: "Pausa",
+        de: "UN JUEGO DE DRAGOBHICH",
+        espacio: "ESPACIO",
+    },
+    en: {
+        config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
+        volver: "BACK", pulsa: "PRESS A KEY...", escHint: "ESC back · click a row to rebind that key",
+        hintMenu: "Click a button or press ENTER to play",
+        despedida: "Thanks for playing. You can close the tab now.",
+        volverMenu: "Click to return to the menu",
+        pausaT: "PAUSED", pausaL: (t) => "Click or press " + t + " to continue",
+        reintento: "Click or 'R' to retry", jugarDeNuevo: "Click or 'R' to play again",
+        sobreviviste: "YOU SURVIVED!",
+        puntaje: (p, o) => "Final score: " + p + "  ·  Wave " + o,
+        puntajeSolo: (p) => "Final score: " + p,
+        oleada: "WAVE", oleadaComp: (o) => "WAVE " + o + " CLEARED!",
+        prepOleada: (o) => "Preparing wave " + o + "...",
+        recargando: "RELOADING...", recargandoL: "RELOADING",
+        dash: "Dash", bullet: "Bullet Time", granadas: "Grenades", molotovs: "Molotovs",
+        c1: "A/D move · W/Space jump · S crouch & pick up items · Shift dash",
+        c2: "Click shoot · R reload · 1/2/3 weapons · E grenade · F Bullet Time · P pause",
+        aIzq: "Move left", aDer: "Move right", aAbajo: "Crouch", aSaltar: "Jump", aRec: "Reload",
+        aDash: "Dash", aBullet: "Bullet Time", aGranada: "Grenade", aPausa: "Pause",
+        de: "A GAME BY DRAGOBHICH",
+        espacio: "SPACE",
+    },
+};
+const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
+const teclaBonita = (k) => (k === " " ? T("espacio") : String(k).toUpperCase());
+const ACCIONES_TECLAS = [["izq", "aIzq"], ["der", "aDer"], ["abajo", "aAbajo"], ["saltar", "aSaltar"], ["recargar", "aRec"], ["dash", "aDash"], ["bullet", "aBullet"], ["granada", "aGranada"], ["pausa", "aPausa"]];
+let menuSeccion = null, esperandoTecla = null, ZONAS_CONFIG = [];
+
+function dibujarConfig() {
+    ZONAS_CONFIG = [];
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.lineJoin = "round"; ctx.lineWidth = 8; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 38px Arial";
+    ctx.strokeText(T("configTitulo"), ANCHO / 2, 62);
+    ctx.fillStyle = "#ffd700"; ctx.fillText(T("configTitulo"), ANCHO / 2, 62);
+    const fila = (y, txt, accion, extra) => {
+        const enc = Math.abs(jugador.mira.y - y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240;
+        if (enc) { ctx.fillStyle = "rgba(255,215,0,0.07)"; ctx.fillRect(ANCHO / 2 - 240, y - 15, 480, 30); }
+        ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = 2; ctx.strokeRect(ANCHO / 2 - 240, y - 15, 480, 30);
+        ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 16px Arial"; ctx.textAlign = "left";
+        ctx.fillText(txt, ANCHO / 2 - 225, y + 6);
+        if (extra) {
+            ctx.fillStyle = esperandoTecla ? "#ffe9a8" : "#8fd0ff"; ctx.textAlign = "right";
+            ctx.fillText(extra, ANCHO / 2 + 225, y + 6); ctx.textAlign = "center";
+        }
+        ZONAS_CONFIG.push({ y, accion });
+    };
+    if (menuSeccion === "controles") {
+        ACCIONES_TECLAS.forEach(([id, lbl], n) => fila(105 + n * 34, T(lbl), () => { esperandoTecla = id; }, esperandoTecla === id ? T("pulsa") : teclaBonita(CFG.teclas[id])));
+        fila(105 + 9 * 34 + 10, T("volver"), () => { menuSeccion = "config"; esperandoTecla = null; });
+        ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial"; ctx.fillText(T("escHint"), ANCHO / 2, ALTO - 10);
+    } else {
+        fila(180, T("controles"), () => { menuSeccion = "controles"; esperandoTecla = null; });
+        fila(250, T("idioma"), () => { CFG.idioma = CFG.idioma === "es" ? "en" : "es"; guardarCFG(); }, CFG.idioma === "es" ? "Español" : "English");
+        fila(320, T("volver"), () => { menuSeccion = null; });
+    }
+    dibujarMira(ctx, jugador);                               // la mira vive tambien en el panel
+}
+
 // ---------- Menu principal (PLAY / EXIT, con titulo y version del Jefe) ----------
 const BOTONES_MENU = [
-    { texto: "PLAY", y: 225, accion: () => reiniciar() },
-    { texto: "EXIT", y: 300, accion: () => { estado = "salido"; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
+    { id: "play", texto: "PLAY", y: 225, accion: () => { menuSeccion = null; reiniciar(); } },
+    { id: "exit", texto: "EXIT", y: 300, accion: () => { estado = "salido"; menuSeccion = null; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
+    { id: "config", texto: "CONFIG", y: 375, accion: () => { menuSeccion = "config"; } },   // PASO 2: ajustes (controles + idioma)
 ];
+const etiquetaBoton = (b) => (b.id === "config" ? T("config") : b.texto);
 const botonEncima = () => BOTONES_MENU.find((b) => Math.abs(jugador.mira.x - ANCHO / 2) < 110 && Math.abs(jugador.mira.y - b.y) < 28);
 
 function dibujarMenu() {
     ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    if (menuSeccion) { dibujarConfig(); return; }                 // PASO 2: el panel de configuracion ocupa el menu
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     // titulo del Jefe: la misma letra de los creditos (Arial bold + degradado dorado)
     ctx.lineJoin = "round"; ctx.lineWidth = 10; ctx.strokeStyle = "#3a1d00"; ctx.font = "bold 72px Arial";
     ctx.strokeText("THE MONSTERS", ANCHO / 2, 130);
     const tg = ctx.createLinearGradient(0, 70, 0, 132); tg.addColorStop(0, "#fff6b8"); tg.addColorStop(1, "#e08a00");
     ctx.fillStyle = tg; ctx.fillText("THE MONSTERS", ANCHO / 2, 130);
-    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 15px Arial"; ctx.fillText("UN JUEGO DE DRAGOBHICH", ANCHO / 2, 162);
+    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 15px Arial"; ctx.fillText(T("de"), ANCHO / 2, 162);
 
     if (estado === "salido") {                                   // EXIT: el navegador bloquea window.close, despedida elegante
         ctx.fillStyle = "#fff"; ctx.font = "18px Georgia";
-        ctx.fillText("Gracias por jugar. Ya puedes cerrar la pesta\u00f1a.", ANCHO / 2, 230);
+        ctx.fillText(T("despedida"), ANCHO / 2, 230);
         ctx.fillStyle = "#ff8aa8"; ctx.font = "bold 18px Arial"; ctx.fillText("\u2764 Gracias a BARLAMXQ por probar la beta", ANCHO / 2, 262);
         ctx.fillStyle = "#cfd6e0"; ctx.font = "13px Arial";
-        ctx.fillText("Clic para volver al men\u00fa", ANCHO / 2, 300);
+        ctx.fillText(T("volverMenu"), ANCHO / 2, 300);
     } else {
         const activo = botonEncima();
         for (const b of BOTONES_MENU) {
@@ -4593,19 +4694,19 @@ function dibujarMenu() {
             ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = enc ? 3 : 2;
             ctx.strokeRect(ANCHO / 2 - 110, b.y - 28, 220, 56);
             ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 34px Arial";
-            ctx.fillText(b.texto, ANCHO / 2, b.y + 12);
+            ctx.fillText(etiquetaBoton(b), ANCHO / 2, b.y + 12);
         }
         ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.font = "12px Arial";
-        ctx.fillText("Haz clic en un bot\u00f3n o pulsa ENTER para jugar", ANCHO / 2, 380);
+        ctx.fillText(T("hintMenu"), ANCHO / 2, 192);           // el hint sube: abajo vive el boton de CONFIG
         ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";   // controles: el nuevo no se pierde
-        ctx.fillText("A/D mover \u00b7 W/Espacio saltar \u00b7 S agacharse y recoger items \u00b7 Shift dash", ANCHO / 2, ALTO - 34);
-        ctx.fillText("Clic disparar \u00b7 R recargar \u00b7 1/2/3 armas \u00b7 E granada \u00b7 F Bullet Time \u00b7 P pausa", ANCHO / 2, ALTO - 16);
+        ctx.fillText(T("c1"), ANCHO / 2, ALTO - 34);
+        ctx.fillText(T("c2"), ANCHO / 2, ALTO - 16);
     }
     // esquina del Jefe: su version + build anti-caché (el Ctrl+F5 se verifica aqui)
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.3 MENU (si no lees 1.0.5.3 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.4 CONFIG (si no lees 1.0.5.4 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -4622,7 +4723,7 @@ function dibujar() {
     if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
-        if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
+        if (estado === "pausa") panel(T("pausaT"), "#ffd700", [T("pausaL")(teclaBonita(CFG.teclas.pausa))]);
         dev.dibujar(ctx);
         return;
     }
@@ -4702,9 +4803,9 @@ function dibujar() {
         ctx.globalAlpha = 1;
     }
     if (estado === "inicio" || estado === "salido") dibujarMenu();
-    else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
-    else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
-    else if (estado === "ganado") panel("¡HAS SOBREVIVIDO!", "#57e389", ["Puntaje final: " + Math.floor(puntaje), "Clic o 'R' para jugar de nuevo"]);
+    else if (estado === "pausa") panel(T("pausaT"), "#ffd700", [T("pausaL")(teclaBonita(CFG.teclas.pausa))]);
+    else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", [T("puntaje")(Math.floor(puntaje), oleada), T("reintento")]);   // el titulo es monumento: NUNCA se traduce ni se toca
+    else if (estado === "ganado") panel(T("sobreviviste"), "#57e389", [T("puntajeSolo")(Math.floor(puntaje)), T("jugarDeNuevo")]);
     if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
     if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
 }
