@@ -66,6 +66,27 @@ const TXT = {
         pausaHint: "Haz clic en un botón o pulsa ESC para continuar",
         de: "UN JUEGO DE DRAGOBHICH",
         espacio: "ESPACIO",
+        manual: "MANUAL", manualVolver: "VOLVER", manualEsc: "cierra el libro",
+        manualPag1: "C\u00d3MO MOVERTE", manualPag2: "C\u00d3MO PELEAR", manualPag3: "CONSEJOS DEL VETERANO",
+        manualFotos: "Toca las fotos y se vuelven vivas:",
+        m1l1: "para caminar hacia los lados (las flechas tambi\u00e9n valen)",
+        m1l2: "para saltar", m1l3: "para agacharte y recoger objetos del suelo",
+        m1l4: "para el dash: un impulso breve con instantes de invulnerabilidad",
+        m2l1a: "Disparar con el", m2l1b: "(mant\u00e9n presionado y llueve plomo)",
+        m2l2: "para recargar: no esperes a o\u00edr el clic seco",
+        m2l3: "para cambiar de arma",
+        m2l4: "para lanzar una granada (explota en el aire, no la guardar\u00e1s para luego)",
+        m2l5: "para el Bullet Time: el mundo va lento, t\u00fa no",
+        m2l6a: "La estocada del Jefe Rosa se esquiva con", m2l6b: "en el \u00faltimo instante",
+        clicK: "CLIC",
+        fotoMover: "MOVERSE", fotoSaltar: "SALTAR", fotoAgachar: "AGACHARSE", fotoDash: "DASH",
+        fotoDisparo: "DISPARAR", fotoGranada: "GRANADA",
+        manualZombi: "EJEMPLAR DE MUESTRA \u2014 VIVO",
+        manualFin: "Estas son todas las instrucciones b\u00e1sicas, soldado. Lo dem\u00e1s lo ense\u00f1a el camino.",
+        tip1: "Si la m\u00fasica M1 se pone tensa, tu vida va por el suelo: busca un botiqu\u00edn.",
+        tip2: "No recargues con la horda encima: el dash te saca del aprieto, la recarga no.",
+        tip3: "Las granadas no pasan a la pr\u00f3xima vida: g\u00e1stalas, no las coleccionas.",
+        tip4: "La invulnerabilidad del dash separa al veterano del banquete.",
     },
     en: {
         config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
@@ -115,6 +136,27 @@ const TXT = {
         pausaHint: "Click a button or press ESC to resume",
         de: "A GAME BY DRAGOBHICH",
         espacio: "SPACE",
+        manual: "HOW TO PLAY", manualVolver: "BACK", manualEsc: "closes the book",
+        manualPag1: "HOW TO MOVE", manualPag2: "HOW TO FIGHT", manualPag3: "VETERAN TIPS",
+        manualFotos: "Tap the photos and they come alive:",
+        m1l1: "to walk sideways (the arrow keys work too)",
+        m1l2: "to jump", m1l3: "to crouch and pick up items off the ground",
+        m1l4: "for the dash: a short burst with a moment of invulnerability",
+        m2l1a: "Shoot with the", m2l1b: "(hold it down and it rains lead)",
+        m2l2: "to reload: don't wait for the dry click",
+        m2l3: "to switch weapons",
+        m2l4: "to throw a grenade (it explodes mid-air, you can't save it for later)",
+        m2l5: "for Bullet Time: the world goes slow, you don't",
+        m2l6a: "The Pink Boss's lunge is dodged with", m2l6b: "at the last instant",
+        clicK: "CLICK",
+        fotoMover: "MOVE", fotoSaltar: "JUMP", fotoAgachar: "CROUCH", fotoDash: "DASH",
+        fotoDisparo: "SHOOT", fotoGranada: "GRENADE",
+        manualZombi: "LIVE SPECIMEN",
+        manualFin: "These are all the basic instructions, soldier. The road will teach you the rest.",
+        tip1: "If the M1 music turns tense, your health is on the floor: find a medkit.",
+        tip2: "Don't reload with the horde on top of you: the dash gets you out, reloading doesn't.",
+        tip3: "Grenades don't carry over to your next life: spend them, don't collect them.",
+        tip4: "The dash's invulnerability is what separates the veteran from the banquet.",
     },
 };
 const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
@@ -186,8 +228,201 @@ function irAlMenu() {                                        // ESC en pausa o c
     teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false;
     pararMusicaM1();
     try { heliSndBucle.pause(); } catch (e) {}
-    menuSeccion = null; esperandoTecla = null;
+    menuSeccion = null; esperandoTecla = null; manualAbierto = false;
     estado = "inicio";
+}
+
+
+// ---------- Manual del soldado (PASO 3: libro con fotos vivas, orden del Jefe) ----------
+let manualAbierto = false, manualPagina = 0, manualT = 0, zombiManual = null;
+const MANUAL_ZONAS = [];
+let manualDemos = { mover: false, saltar: false, agachar: false, dash: false, disparo: false, granada: false };
+function abrirManual() {                                       // abre el libro (el zombi de muestra nace una sola vez)
+    manualAbierto = true; manualPagina = 0; manualT = 0; MANUAL_ZONAS.length = 0; menuSeccion = null;
+    if (!zombiManual) zombiManual = new Zombi(0, 1);
+    zombiManual.estado = "caminando"; zombiManual.dir = 1;
+}
+function cerrarManual() { manualAbierto = false; }
+function keycapManual(c, x, y, txt) {                          // tecla dibujada estilo keycap (devuelve el ancho)
+    const w = Math.max(24, 14 + txt.length * 8);
+    c.fillStyle = "#2b2b2b"; c.strokeStyle = "#555"; c.lineWidth = 1;
+    redondo(c, x, y - 15, w, 19, 4); c.fill(); c.stroke();
+    c.fillStyle = "#fff6b8"; c.font = "bold 12px Arial"; c.textAlign = "center";
+    c.fillText(txt, x + w / 2, y - 1);
+    return w;
+}
+function miniSoldado(c, x, y, o) {                             // soldadito de las fotos (y = pies)
+    o = o || {};
+    const ag = o.agachado ? 9 : 0, dir = o.dir || 1;
+    c.save(); c.translate(x, y);
+    c.fillStyle = "#4b5320";                                     // piernas
+    if (o.piernas === 1) { c.fillRect(-9, -14 - ag, 7, 14 + ag); c.fillRect(3, -10 - ag, 7, 10 + ag); }
+    else if (o.piernas === 2) { c.fillRect(-11, -13 - ag, 7, 13 + ag); c.fillRect(5, -13 - ag, 7, 13 + ag); }
+    else { c.fillRect(-8, -14 - ag, 6, 14 + ag); c.fillRect(3, -14 - ag, 6, 14 + ag); }
+    c.fillStyle = "#3d4a24"; c.fillRect(-11, -30 - ag, 22, 17);  // torso
+    c.fillStyle = "#f1c27d"; c.fillRect(-6, -40 - ag, 12, 11);   // cabeza
+    c.fillStyle = "#8b1a1a"; c.fillRect(-8, -44 - ag, 16, 5);    // banda roja
+    c.fillStyle = "#000"; c.fillRect(dir > 0 ? 0 : -4, -37 - ag, 4, 3);      // ojo
+    if (o.arma) { c.fillStyle = "#222"; c.fillRect(dir > 0 ? 4 : -22, -26 - ag, 18, 4); }    // rifle
+    if (o.flash) { c.fillStyle = "#ffd54f"; c.beginPath(); c.arc(dir > 0 ? 25 : -25, -24 - ag, 5, 0, Math.PI * 2); c.fill(); }   // fogonazo
+    c.restore();
+}
+function fotoManual(c, id, x, y, w, h, lbl) {                  // "polaroid": quieta hasta que le das clic y se vuelve viva
+    const on = manualDemos[id], t = manualT;
+    c.fillStyle = on ? "rgba(255,215,0,0.12)" : "rgba(0,0,0,0.08)"; c.fillRect(x - 3, y - 3, w + 6, h + 6);
+    c.strokeStyle = on ? "#ffd700" : "#8a7a5a"; c.lineWidth = on ? 2.5 : 1.5; c.strokeRect(x, y, w, h);
+    c.fillStyle = on ? "#fffdf0" : "#e6dcc2"; c.fillRect(x, y, w, h);        // papel de la foto
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+    const esc = h - 18, piso = y + esc - 10, cxm = x + w / 2;
+    c.fillStyle = on ? "#cfe0ef" : "#d8d2c0"; c.fillRect(x, y, w, esc);      // cielo de la escena
+    c.fillStyle = on ? "#6a7a4a" : "#a8a08a"; c.fillRect(x, piso, w, 10);    // suelo de la escena
+    if (on) {
+        if (id === "mover") {
+            const dx = Math.sin(t * 0.05) * (w / 2 - 26);
+            miniSoldado(c, cxm + dx, piso - 2, { piernas: Math.sin(t * 0.35) > 0 ? 1 : 2, dir: Math.cos(t * 0.05) > 0 ? 1 : -1 });
+        } else if (id === "saltar") {
+            const p = (t % 70) / 70, s = Math.sin(p * Math.PI) * 30;
+            c.fillStyle = "rgba(0,0,0,0.2)"; c.beginPath(); c.ellipse(cxm, piso, Math.max(3, 12 - s * 0.2), 3, 0, 0, Math.PI * 2); c.fill();
+            miniSoldado(c, cxm, piso - 2 - s, { piernas: p > 0.1 && p < 0.9 ? 2 : 0 });
+        } else if (id === "agachar") {
+            const ag = (t % 80) < 40;
+            miniSoldado(c, cxm, piso - 2, { piernas: 0, agachado: ag });
+            if (ag) { c.fillStyle = "#ffd54f"; c.beginPath(); c.arc(cxm + 22, piso - 6, 4, 0, Math.PI * 2); c.fill(); }   // el item recogido
+        } else if (id === "dash") {
+            const p = (t % 50) / 50, dx = -w / 2 + 22 + p * (w - 44);
+            for (let g = 3; g >= 1; g--) { c.globalAlpha = 0.3 - g * 0.07; miniSoldado(c, cxm + dx - g * 13, piso - 2, { piernas: 2 }); }
+            c.globalAlpha = 1;
+            miniSoldado(c, cxm + dx, piso - 2, { piernas: 2 });
+            c.strokeStyle = "rgba(255,255,255,0.7)"; c.lineWidth = 1.5;
+            for (let i = 0; i < 3; i++) { const ly = piso - 12 - i * 9; c.beginPath(); c.moveTo(cxm + dx - 20, ly); c.lineTo(cxm + dx - 38, ly); c.stroke(); }
+        } else if (id === "disparo") {
+            miniSoldado(c, cxm - 20, piso - 2, { piernas: 0, arma: true, flash: t % 40 < 8 });
+            if (t % 40 < 24) { c.fillStyle = "#ffd54f"; c.fillRect(cxm + 6, piso - 26, 14, 3); }     // bala en vuelo
+        } else if (id === "granada") {
+            const p = (t % 90) / 90, gx = cxm - 30 + p * 60, gy = piso - 12 - Math.sin(p * Math.PI) * 42;
+            if (p < 0.85) { c.fillStyle = "#3a4a2a"; c.beginPath(); c.arc(gx, gy, 5, 0, Math.PI * 2); c.fill(); }
+            else { const q = (p - 0.85) / 0.15; c.fillStyle = "rgba(255," + (140 + (80 * q | 0)) + ",40," + (1 - q).toFixed(2) + ")"; c.beginPath(); c.arc(cxm + 30, piso - 14, 6 + q * 18, 0, Math.PI * 2); c.fill(); }
+        }
+    } else {                                                     // foto quieta: soldadito congelado + icono de play
+        miniSoldado(c, cxm, piso - 2, { piernas: 0 });
+        c.fillStyle = "rgba(0,0,0,0.45)"; c.beginPath(); c.arc(cxm, piso - 26, 11, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#ffe9a8"; c.beginPath(); c.moveTo(cxm - 4, piso - 32); c.lineTo(cxm + 6, piso - 26); c.lineTo(cxm - 4, piso - 20); c.closePath(); c.fill();
+    }
+    c.restore();
+    c.fillStyle = on ? "#7a5a10" : "#6a5a3a"; c.font = "bold 11px Arial"; c.textAlign = "center";
+    c.fillText((on ? "\u25cf " : "\u25b6 ") + lbl, x + w / 2, y + h - 5);
+    MANUAL_ZONAS.push({ x: x - 3, y: y - 3, w: w + 6, h: h + 6, accion: () => { manualDemos[id] = !manualDemos[id]; } });
+}
+function textoAncho(c, txt, maxW) {                            // envuelve un parrafo en lineas segun el ancho medido
+    const lineas = []; let act = "";
+    for (const p of txt.split(" ")) {
+        const pr = act ? act + " " + p : p;
+        if (c.measureText(pr).width > maxW && act) { lineas.push(act); act = p; } else act = pr;
+    }
+    if (act) lineas.push(act);
+    return lineas;
+}
+function filaManual(y, partes, tam) {                          // linea mixta de keycaps y texto
+    let x = 56;
+    for (const [tipo, txt] of partes) {
+        if (tipo === "k") x += keycapManual(ctx, x, y, txt) + 8;
+        else { ctx.fillStyle = "#3a2c18"; ctx.font = (tam || 15) + "px Georgia"; ctx.textAlign = "left"; ctx.fillText(txt, x, y - 1); x += ctx.measureText(txt).width + 10; }
+    }
+}
+function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVERTE: las teclas REALES de la configuracion
+    filaManual(py + 74, [["k", teclaBonita(CFG.teclas.izq)], ["k", teclaBonita(CFG.teclas.der)], ["t", T("m1l1")]]);
+    filaManual(py + 102, [["k", teclaBonita(CFG.teclas.saltar)], ["t", T("m1l2")], ["k", T("espacio")]]);
+    filaManual(py + 130, [["k", teclaBonita(CFG.teclas.abajo)], ["t", T("m1l3")]]);
+    filaManual(py + 158, [["k", teclaBonita(CFG.teclas.dash)], ["t", T("m1l4")]]);
+    ctx.fillStyle = "#8a6a3a"; ctx.font = "bold italic 13px Georgia"; ctx.textAlign = "center";
+    ctx.fillText(T("manualFotos"), px + pw / 2, py + 186);
+    const fy = py + 196, fh = 100;
+    fotoManual(ctx, "mover", px + 12, fy, 148, fh, T("fotoMover"));
+    fotoManual(ctx, "saltar", px + 172, fy, 148, fh, T("fotoSaltar"));
+    fotoManual(ctx, "agachar", px + 332, fy, 148, fh, T("fotoAgachar"));
+    fotoManual(ctx, "dash", px + 492, fy, 144, fh, T("fotoDash"));
+}
+function paginaManual2(px, py, pw) {                           // C\u00d3MO PELEAR: disparo, granadas y un zombi de verdad
+    filaManual(py + 72, [["t", T("m2l1a")], ["k", T("clicK")], ["t", T("m2l1b")]], 14);
+    filaManual(py + 97, [["k", teclaBonita(CFG.teclas.recargar)], ["t", T("m2l2")]], 14);
+    filaManual(py + 122, [["k", "1"], ["k", "2"], ["k", "3"], ["t", T("m2l3")]], 14);
+    filaManual(py + 147, [["k", teclaBonita(CFG.teclas.granada)], ["t", T("m2l4")]], 14);
+    filaManual(py + 172, [["k", teclaBonita(CFG.teclas.bullet)], ["t", T("m2l5")]], 14);
+    filaManual(py + 197, [["t", T("m2l6a")], ["k", teclaBonita(CFG.teclas.dash)], ["t", T("m2l6b")]], 14);
+    const fy = py + 212, fh = 92;
+    fotoManual(ctx, "disparo", px + 12, fy, 190, fh, T("fotoDisparo"));
+    fotoManual(ctx, "granada", px + 212, fy, 190, fh, T("fotoGranada"));
+    const zx = px + 422, zw = 214, zh = fh;                    // marco del EJEMPLAR DE MUESTRA: un zombi real caminando
+    ctx.fillStyle = "#1a1410"; ctx.fillRect(zx, fy, zw, zh);
+    ctx.save(); ctx.beginPath(); ctx.rect(zx, fy, zw, zh); ctx.clip();
+    ctx.fillStyle = "#22301f"; ctx.fillRect(zx, fy, zw, zh - 16);
+    ctx.fillStyle = "#3a3226"; ctx.fillRect(zx, fy + zh - 16, zw, 16);
+    if (zombiManual) {
+        const z = zombiManual;
+        z.x = zx + 24 + ((Math.sin(manualT * 0.02) + 1) / 2) * (zw - 64);
+        z.mirando = Math.cos(manualT * 0.02) > 0 ? 1 : -1;
+        z.y = fy + zh - 14 - z.alto;
+        z.dibujar(ctx);
+    }
+    ctx.restore();
+    ctx.strokeStyle = "#8a1a1a"; ctx.lineWidth = 2; ctx.strokeRect(zx, fy, zw, zh);
+    ctx.fillStyle = "#ff8a8a"; ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
+    ctx.fillText(T("manualZombi"), zx + zw / 2, fy + zh - 4);
+}
+function paginaManual3(px, py, pw) {                           // CONSEJOS DEL VETERANO (los del frances, por supuesto)
+    ctx.fillStyle = "#3a2c18"; ctx.font = "italic 15px Georgia"; ctx.textAlign = "center";
+    textoAncho(ctx, T("manualFin"), pw - 120).forEach((l, i) => ctx.fillText(l, px + pw / 2, py + 78 + i * 21));
+    ctx.strokeStyle = "#c9b98f"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px + 60, py + 122); ctx.lineTo(px + pw - 60, py + 122); ctx.stroke();
+    let y = py + 152;
+    for (let i = 1; i <= 4; i++) {
+        ctx.fillStyle = "#b8860b"; ctx.font = "bold 13px Arial"; ctx.textAlign = "left"; ctx.fillText("\u2605", px + 56, y);
+        ctx.fillStyle = "#3a2c18"; ctx.font = "13px Georgia";
+        const ls = textoAncho(ctx, T("tip" + i), pw - 150);
+        ls.forEach((l, j) => ctx.fillText(l, px + 78, y + j * 17));
+        y += 30 + (ls.length - 1) * 17;
+    }
+}
+function flechaManual(ax, ay, dir) {                           // flecha de pagina (solo si hay pagina hacia donde ir)
+    const enc = Math.abs(jugador.mira.x - ax) < 22 && Math.abs(jugador.mira.y - ay) < 22;
+    ctx.strokeStyle = enc ? "#ffd700" : "#8a6a3a"; ctx.lineWidth = 2;
+    redondo(ctx, ax - 20, ay - 18, 40, 36, 6); ctx.stroke();
+    ctx.fillStyle = enc ? "#ffd700" : "#8a6a3a"; ctx.font = "bold 16px Arial"; ctx.textAlign = "center";
+    ctx.fillText(dir < 0 ? "\u25c0" : "\u25b6", ax, ay + 6);
+    MANUAL_ZONAS.push({ x: ax - 22, y: ay - 20, w: 44, h: 40, accion: () => { manualPagina = Math.max(0, Math.min(2, manualPagina + dir)); } });
+}
+function dibujarManual() {                                     // el LIBRO: tapas de cuero, hojas visibles, 3 paginas
+    manualT++; MANUAL_ZONAS.length = 0;
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const bx = 150, by = 20, bw = 700, bh = 378, px = bx + 26, py = by + 26, pw = bw - 52, ph = bh - 72;
+    ctx.fillStyle = "#dccfa8"; ctx.fillRect(bx + 10, by + 10, bw, bh);       // bordes de las hojas (derecha/abajo)
+    ctx.fillStyle = "#efe4c8"; ctx.fillRect(bx + 5, by + 5, bw, bh);
+    ctx.fillStyle = "#4a2c14"; redondo(ctx, bx, by, bw, bh, 12); ctx.fill(); // tapa de cuero
+    ctx.fillStyle = "#5d3a1c"; redondo(ctx, bx + 5, by + 5, bw - 10, bh - 10, 9); ctx.fill();
+    ctx.strokeStyle = "#8a6a3a"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+    redondo(ctx, bx + 13, by + 13, bw - 26, bh - 26, 6); ctx.stroke(); ctx.setLineDash([]);   // costura del cuero
+    ctx.fillStyle = "#f3e9d2"; ctx.fillRect(px, py, pw, ph);                 // la hoja
+    ctx.fillStyle = "rgba(90,60,20,0.16)"; ctx.fillRect(px, py, 16, ph);     // sombra del lomo
+    ctx.fillStyle = "#4a2c14"; ctx.font = "bold 21px Arial"; ctx.textAlign = "center";
+    ctx.fillText([T("manualPag1"), T("manualPag2"), T("manualPag3")][manualPagina], px + pw / 2 + 8, py + 34);
+    ctx.strokeStyle = "#c9b98f"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px + 40, py + 44); ctx.lineTo(px + pw - 40, py + 44); ctx.stroke();
+    if (manualPagina === 0) paginaManual1(px, py, pw);
+    else if (manualPagina === 1) paginaManual2(px, py, pw);
+    else paginaManual3(px, py, pw);
+    ctx.fillStyle = "#4a2c14"; ctx.font = "bold 13px Arial"; ctx.textAlign = "center";       // contador de pagina
+    ctx.fillText((manualPagina + 1) + " / 3", bx + 96, by + bh - 24);
+    if (manualPagina > 0) flechaManual(bx + 44, by + bh / 2, -1);
+    if (manualPagina < 2) flechaManual(bx + bw - 44, by + bh / 2, 1);
+    const vx = bx + bw / 2 - 55, vy = by + bh - 42;                          // boton VOLVER
+    const enc = jugador.mira.x >= vx && jugador.mira.x <= vx + 110 && jugador.mira.y >= vy && jugador.mira.y <= vy + 26;
+    ctx.fillStyle = enc ? "rgba(255,215,0,0.15)" : "rgba(0,0,0,0.18)"; ctx.fillRect(vx, vy, 110, 26);
+    ctx.strokeStyle = enc ? "#ffd700" : "#8a6a3a"; ctx.lineWidth = 2; ctx.strokeRect(vx, vy, 110, 26);
+    ctx.fillStyle = enc ? "#ffd700" : "#f3e9d2"; ctx.font = "bold 13px Arial";
+    ctx.fillText(T("manualVolver"), vx + 55, vy + 18);
+    MANUAL_ZONAS.push({ x: vx, y: vy, w: 110, h: 26, accion: cerrarManual });
+    const kx = bx + bw - 152, ky = by + bh - 22;                             // recordatorio: ESC tambien cierra
+    keycapManual(ctx, kx, ky, "ESC");
+    ctx.fillStyle = "#dccfa8"; ctx.font = "11px Arial"; ctx.textAlign = "left";
+    ctx.fillText(T("manualEsc"), kx + 46, ky - 2);
 }
 
 
@@ -3590,15 +3825,15 @@ function activarHelicoptero() {                              // oleada 45: llega
 
 // ---------- Sonidos del helicoptero (metidos en el HTML en base64: sigue siendo UN solo archivo) ----------
 // heliSndLlegada: las helices al llegar (suena una vez). heliSndBucle: trrrrr constante mientras patrulla (oleadas 45-50).
-const heliSndLlegada = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
-const heliSndBucle = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
+const heliSndLlegada = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+const heliSndBucle = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
 heliSndLlegada.volume = 0.45;
 heliSndBucle.volume = 0.3; heliSndBucle.loop = true;
 
 // ---------- Rugidos del Jefe Musculoso (grabados por el jefe Drago en persona) ----------
 // Un Musculoso ruge UNA sola vez mientras esta vivo: 50% de probabilidad para cada rugido.
 // Al empezar otra oleada se restaura y puede volver a rugir una vez.
-const sndRugidosMusculoso = [new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="), new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")];
+const sndRugidosMusculoso = [new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="), new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")];
 sndRugidosMusculoso[0].volume = 0.5; sndRugidosMusculoso[1].volume = 0.5;
 function rugirMusculoso() {
     const s = sndRugidosMusculoso[Math.random() < 0.5 ? 0 : 1];   // 50 y 50
@@ -3608,10 +3843,10 @@ function rugirMusculoso() {
 // ---------- Disparos del jugador (uno por arma; las que no tienen audio todavia suenan en silencio) ----------
 // La pistola y la 9mm son la misma arma mejorada: comparten disparo.
 const SND_DISPAROS = {
-    pistola: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    "9mm": new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    m4: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
+    pistola: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    "9mm": new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    escopeta: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    m4: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
 };
 for (const k in SND_DISPAROS) SND_DISPAROS[k].volume = 0.55;
 function sonarDisparo(arma) {
@@ -3620,9 +3855,9 @@ function sonarDisparo(arma) {
     s.currentTime = 0; s.play().catch(() => {});
 }
 const SND_RECARGAS = {   // saca cargador > mete cargador > raquea (pistola) | clack-clack de bomba (escopeta)
-    pistola: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="), "9mm": new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    m4: new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")   // palanca del Barrett M82A1: taca-tac (550 ms)
+    pistola: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="), "9mm": new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    escopeta: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    m4: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")   // palanca del Barrett M82A1: taca-tac (550 ms)
 };
 for (const k in SND_RECARGAS) SND_RECARGAS[k].volume = 0.6;
 function sonarRecarga(arma) {
@@ -3632,12 +3867,12 @@ function sonarRecarga(arma) {
 }
 
 // ---------- Explosiones: la granada y los cohetes del heli comparten el BOOM del M67 de Drago ----------
-const SND_EXPLOSION = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
+const SND_EXPLOSION = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
 SND_EXPLOSION.volume = 0.55;
 function sonarExplosion() { SND_EXPLOSION.currentTime = 0; SND_EXPLOSION.play().catch(() => {}); }
 
 // ---------- Molotov: cristal rompiendose + fuego prendido (el mejor estallido de los 7 del WAV) ----------
-const SND_MOLOTOV = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
+const SND_MOLOTOV = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
 SND_MOLOTOV.volume = 0.5;
 function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(() => {}); }
 
@@ -3645,8 +3880,8 @@ function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(
 // Solo UN portador puede estar vivo a la vez. Al nacer, ruge una vez con voz procesada
 // (mas grave, mas fuerte y con reverb de cripta: cortesia del Laboratorio Frances).
 const SND_ZOMBI_RARO = [
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
 ];
 SND_ZOMBI_RARO.forEach(a => { a.volume = 0.65; });
 let zombiPortador = null;                        // referencia al zombie elegido (se libera al morir)
@@ -3659,13 +3894,13 @@ function rugirPortador(z) {
 // ---------- JEFE ROSA: rugido de bestia (2 variantes 50/50), esfuerzo del salto y pisadas ----------
 // Tratamiento del Jefe: pitch abajo, drive de growl, sub-bajo de 45-60Hz y reverb. Un leon no miaulla.
 const SND_ROSA_ENTRADA = [
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
 ];
-const SND_ROSA_SALTO = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");
+const SND_ROSA_SALTO = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
 const SND_ROSA_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
 ];
 SND_ROSA_ENTRADA.forEach(a => { a.volume = 0.6; });
 SND_ROSA_SALTO.volume = 0.6;
@@ -3677,11 +3912,11 @@ function sonarPasoRosa() { const a = SND_ROSA_PASOS[Math.random() < 0.5 ? 0 : 1]
 // ---------- FIRE DEMON (entrada epica: tierra + rugido + risa demoniaca) y CALAVERAS DEL VENENO ----------
 // Anti-saturacion: con mil Fire Demons y mil calaveras en pantalla, estos frenos evitan el coro
 // de la quinta sinfonia de Beethoven. Volumenes BAJOS a proposito: el veneno susurra, no grita.
-const SND_DEMON_ENTRADA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_DEMON_ENTRADA.volume = 0.55;
+const SND_DEMON_ENTRADA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_DEMON_ENTRADA.volume = 0.55;
 const SND_CALAVERAS = [
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")
 ];
 SND_CALAVERAS[0].volume = 0.30; SND_CALAVERAS[1].volume = 0.30; SND_CALAVERAS[2].volume = 0.28;
 let tUltimoDemon = 0, tUltimaCalavera = 0;              // ultimas vez que sonaron (ms)
@@ -3701,7 +3936,7 @@ function sonarCalavera() {
 }
 
 // ---------- NINO POSEIDO: llanto/risita con vibrato fantasmal (pitch arriba + cuarto vacio) ----------
-const SND_NINO = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_NINO.volume = 0.45;
+const SND_NINO = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_NINO.volume = 0.45;
 let tUltimoNino = 0;
 function sonarNino(gapMs = 800, prob = 1) {
     const t = performance.now();
@@ -3712,12 +3947,12 @@ function sonarNino(gapMs = 800, prob = 1) {
 
 // --- DIEDERZEIT: el bloque de minerales camina y apuna ---
 const SND_DIEDER_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),   // paso fuerte de granito
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="),   // paso fuerte variante
-    new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=")    // paso medio
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),   // paso fuerte de granito
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),   // paso fuerte variante
+    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")    // paso medio
 ];
 SND_DIEDER_PASOS.forEach(a => a.volume = 0.55);
-const SND_DIEDER_ESTOCA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA="); SND_DIEDER_ESTOCA.volume = 0.6;
+const SND_DIEDER_ESTOCA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_DIEDER_ESTOCA.volume = 0.6;
 let tUltimoDied = 0;
 function sonarEstocaDieder() {
     const t = performance.now();
@@ -3731,9 +3966,9 @@ function sonarPasoDieder(z) {
     snd.currentTime = 0; snd.play().catch(() => {});
 }
 // --- MUSICA MUNDO 1: la cancion del Jefe en dos capas (suave + tension segun la vida) ---
-const SND_M1_T1 = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
-const SND_M1_T2 = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");      // TENSION 2 (30-20%): la misma idea con mas furia
-const SND_M1_CURA = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
+const SND_M1_T1 = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
+const SND_M1_T2 = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");      // TENSION 2 (30-20%): la misma idea con mas furia
+const SND_M1_CURA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
 SND_M1_T1.loop = true; SND_M1_T2.loop = true; SND_M1_CURA.loop = true;
 let musM1Activa = false, musM1Objetivo = "calma", musM1Modo = "calma";
 const CAPAS_M1 = [["t1", SND_M1_T1, 0.45], ["t2", SND_M1_T2, 0.5], ["cura", SND_M1_CURA, 0.38]];
@@ -4541,6 +4776,12 @@ document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (/^f(5|6|7|8|9|1[0-2])$/.test(k)) { e.preventDefault(); if (estado !== "inicio") dev.tecla(e); return; }   // F5-F12: menu de desarrollador
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k)) e.preventDefault();
+    if (estado === "inicio" && manualAbierto) {                  // PASO 3: el libro se hojea con teclado
+        if (k === "escape") cerrarManual();
+        else if (k === "arrowright" || k === CFG.teclas.der) { if (manualPagina < 2) manualPagina++; }
+        else if (k === "arrowleft" || k === CFG.teclas.izq) { if (manualPagina > 0) manualPagina--; }
+        return;
+    }
     if (estado === "inicio" && menuSeccion) {                    // PASO 2: panel de configuracion (captura de tecla y ESC)
         if (esperandoTecla) { if (k !== "escape") { CFG.teclas[esperandoTecla] = k; guardarCFG(); } esperandoTecla = null; return; }
         if (k === "escape") { menuSeccion = menuSeccion === "controles" ? "config" : null; return; }
@@ -4583,7 +4824,11 @@ canvas.addEventListener("mousedown", () => {
             const z = ZONAS_CONFIG.find((q) => Math.abs(jugador.mira.y - q.y) < 16 && Math.abs(jugador.mira.x - ANCHO / 2) < 240);
             if (z) z.accion(); return;
         }
-        const b = botonEncima(); if (b) b.accion(); return;   // solo PLAY/EXIT/CONFIG: nada de reiniciar por clicear en el vacio
+        if (manualAbierto) {                         // PASO 3: clic dentro del libro (fotos, flechas, volver)
+            const z = MANUAL_ZONAS.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
+            if (z) z.accion(); return;
+        }
+        const b = botonEncima(); if (b) b.accion(); return;   // solo PLAY/EXIT/CONFIG/MANUAL: nada de reiniciar por clicear en el vacio
     }
     if (estado === "salido") { estado = "inicio"; return; }
     if (estado === "muerto" || estado === "ganado") { reiniciar(); return; }
@@ -4756,15 +5001,17 @@ function marcador() {
 
 // ---------- Menu principal (PLAY / EXIT, con titulo y version del Jefe) ----------
 const BOTONES_MENU = [
-    { id: "play", texto: "PLAY", y: 225, accion: () => { menuSeccion = null; reiniciar(); } },
-    { id: "exit", texto: "EXIT", y: 300, accion: () => { estado = "salido"; menuSeccion = null; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
-    { id: "config", texto: "CONFIG", y: 375, accion: () => { menuSeccion = "config"; } },   // PASO 2: ajustes (controles + idioma)
+    { id: "play", texto: "PLAY", y: 188, accion: () => { menuSeccion = null; manualAbierto = false; reiniciar(); } },
+    { id: "exit", texto: "EXIT", y: 252, accion: () => { estado = "salido"; menuSeccion = null; manualAbierto = false; try { window.close(); } catch (e) {} } },   // el navegador casi nunca deja cerrar: cae a la despedida
+    { id: "config", texto: "CONFIG", y: 316, accion: () => { menuSeccion = "config"; manualAbierto = false; } },   // PASO 2: ajustes (controles + idioma)
+    { id: "manual", texto: "MANUAL", y: 380, accion: () => { abrirManual(); } },   // PASO 3: el libro del soldado
 ];
-const etiquetaBoton = (b) => (b.id === "config" ? T("config") : b.texto);
+const etiquetaBoton = (b) => (b.id === "config" ? T("config") : b.id === "manual" ? T("manual") : b.texto);
 const botonEncima = () => BOTONES_MENU.find((b) => Math.abs(jugador.mira.x - ANCHO / 2) < 110 && Math.abs(jugador.mira.y - b.y) < 28);
 
 function dibujarMenu() {
     ctx.fillStyle = "rgba(0,0,0,0.88)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    if (manualAbierto) { dibujarManual(); return; }               // PASO 3: el libro del soldado ocupa el menu
     if (menuSeccion) { dibujarConfig(); return; }                 // PASO 2: el panel de configuracion ocupa el menu
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     // titulo del Jefe: la misma letra de los creditos (Arial bold + degradado dorado)
@@ -4772,7 +5019,7 @@ function dibujarMenu() {
     ctx.strokeText("THE MONSTERS", ANCHO / 2, 130);
     const tg = ctx.createLinearGradient(0, 70, 0, 132); tg.addColorStop(0, "#fff6b8"); tg.addColorStop(1, "#e08a00");
     ctx.fillStyle = tg; ctx.fillText("THE MONSTERS", ANCHO / 2, 130);
-    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 15px Arial"; ctx.fillText(T("de"), ANCHO / 2, 162);
+    ctx.fillStyle = "#9fb3c8"; ctx.font = "bold 15px Arial"; ctx.fillText(T("de"), ANCHO / 2, 156);
 
     if (estado === "salido") {                                   // EXIT: el navegador bloquea window.close, despedida elegante
         ctx.fillStyle = "#fff"; ctx.font = "18px Georgia";
@@ -4790,8 +5037,7 @@ function dibujarMenu() {
             ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 34px Arial";
             ctx.fillText(etiquetaBoton(b), ANCHO / 2, b.y + 12);
         }
-        ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.font = "12px Arial";
-        ctx.fillText(T("hintMenu"), ANCHO / 2, 192);           // el hint sube: abajo vive el boton de CONFIG
+        // (PASO 3: el hint se jubilo: con 4 botones ya no cabe)
         ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";   // controles: el nuevo no se pierde
         ctx.fillText(T("c1"), ANCHO / 2, ALTO - 34);
         ctx.fillText(T("c2"), ANCHO / 2, ALTO - 16);
@@ -4800,7 +5046,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.5 PAUSA (si no lees 1.0.5.5 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.6 MANUAL (si no lees 1.0.5.6 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
