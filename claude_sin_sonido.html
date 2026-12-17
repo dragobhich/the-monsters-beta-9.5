@@ -102,6 +102,15 @@ const TXT = {
         difDescN: "El equilibrio original (+0.5% por oleada).",
         difDescD: "El doble de escalado (+1% por oleada). Aqu\u00ed duele de verdad.",
         difDescE: "+1.5% por oleada. Solo para los que ya se comieron la ciudad.",
+        corRecord: (m) => "R\u00c9CORD: " + m + " M", corZona: (z) => "ZONA " + z,
+        corArma: (z) => "AK47 \u00b7 da\u00f1o +0.2% por zona \u00b7 nivel " + z,
+        corEstampado: "TE ESTAMPASTE EN LA CIUDAD",
+        corDist: (m, r) => "Recorriste " + m + " m \u00b7 R\u00e9cord: " + r + " m",
+        corNuevo: "\u00a1NUEVO R\u00c9CORD!",
+        corReintentar: "Clic o 'R' para volver a correr", corMenuHint: "ESC o M para el men\u00fa",
+        corContinuar: "CONTINUAR", corMenu: "MEN\u00da PRINCIPAL", corPausaT: "PAUSA",
+        corHint: "SALTA [W] \u00b7 DASH [SHIFT] \u00b7 AG\u00c1CHATE [S] \u00b7 LOS MUROS MATAN",
+        corAvanza: "LA CIUDAD SOLO AVANZA: NUNCA PUEDES VOLVER",
     },
     en: {
         config: "SETTINGS", configTitulo: "SETTINGS", controles: "CONTROLS", idioma: "LANGUAGE",
@@ -183,6 +192,15 @@ const TXT = {
         difDescN: "The original balance (+0.5% per wave).",
         difDescD: "Double the scaling (+1% per wave). Now it hurts for real.",
         difDescE: "+1.5% per wave. Only for those who already ate the city.",
+        corRecord: (m) => "BEST: " + m + " M", corZona: (z) => "ZONE " + z,
+        corArma: (z) => "AK47 \u00b7 damage +0.2% per zone \u00b7 level " + z,
+        corEstampado: "YOU CRASHED INTO THE CITY",
+        corDist: (m, r) => "You ran " + m + " m \u00b7 Best: " + r + " m",
+        corNuevo: "NEW BEST!",
+        corReintentar: "Click or 'R' to run again", corMenuHint: "ESC or M for the menu",
+        corContinuar: "RESUME", corMenu: "MAIN MENU", corPausaT: "PAUSED",
+        corHint: "JUMP [W] \u00b7 DASH [SHIFT] \u00b7 DUCK [S] \u00b7 WALLS KILL",
+        corAvanza: "THE CITY ONLY MOVES FORWARD: YOU CAN NEVER GO BACK",
     },
 };
 const T = (k) => (TXT[CFG.idioma] && TXT[CFG.idioma][k]) || TXT.es[k] || k;
@@ -254,7 +272,7 @@ function irAlMenu() {                                        // ESC en pausa o c
     teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; mousePresionado = false;
     pararMusicaM1();
     try { heliSndBucle.pause(); } catch (e) {}
-    menuSeccion = null; esperandoTecla = null; manualAbierto = false; modoJuego = null;   // PASO 4: sin modo activo en el menu
+    menuSeccion = null; esperandoTecla = null; manualAbierto = false; modoJuego = null; carrera = null;   // PASO 4/5: sin modo ni corredor activo en el menu
     estado = "inicio";
 }
 
@@ -553,7 +571,7 @@ function panelModo(cx, y, w, h, tipo) {   // una tarjeta del selector: librito (
     redondo(ctx, x, y, w, h, 10); ctx.stroke();
     ZONAS_MODOS.push({ x, y, w, h, accion: tipo === "historia"
         ? () => { menuSeccion = "dificultad"; }
-        : () => { if (PROGRESO.infinito) { modoJuego = "infinito"; menuSeccion = null; reiniciar(); } } });   // placeholder hasta el mundo nuevo del Jefe
+        : () => { if (PROGRESO.infinito) { menuSeccion = null; iniciarCarrera(); } } });   // PASO 5: el corredor manda en la zona infinito
     const cy = y + 64;
     if (tipo === "historia") {   // librito abierto con cinta separadora (el mismo estilo del manual)
         ctx.fillStyle = "#5a3d20"; redondo(ctx, cx - 52, cy - 40, 104, 78, 6); ctx.fill();
@@ -644,6 +662,262 @@ function dibujarDificultad() {   // PASO 4: las dificultades SOLO existen en el 
     ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = "12px Arial";
     ctx.fillText("ESC " + T("volverModos"), ANCHO / 2, ALTO - 18);
     dibujarMira(ctx, jugador);
+}
+
+// ==================== PASO 5: ZONA INFINITO - EL CORREDOR ====================
+// Diseno del Jefe (estilo Zombie Tsunami): la ciudad solo avanza, NUNCA puedes retroceder.
+// Parkour con muerte seca: muro/auto/barril/valla te estampan; el letrero colgante se pasa
+// AGACHADO. Monstruos SOLO entran por la derecha (nunca por la espalda). La AK47 crece
+// +0.2% de dano por zona (numero textual del Jefe). Record en "monsterProgreso".
+let carrera = null;
+const BIOMAS_CARRERA = [
+    { c1: "#0a1220", c2: "#1d3a35", suelo: "#101c16", medio: "#151f2c", detalle: "#0b1420" },   // ciudad
+    { c1: "#1c0f16", c2: "#3a1f28", suelo: "#1c1410", medio: "#2c1820", detalle: "#170d13" },   // fruteria
+    { c1: "#0a1a10", c2: "#1e3a22", suelo: "#12241a", medio: "#12281a", detalle: "#0b1a10" },   // parque
+    { c1: "#0c0c14", c2: "#2a2438", suelo: "#181420", medio: "#1e1a2c", detalle: "#100e1a" },   // autopista
+];
+const AK_NIVEL = (z) => 1 + (z - 1) * 0.002;   // el dano de la AK crece +0.2% por zona (el Jefe mando el numero)
+
+class Carrera {
+    constructor() {
+        this.camX = 0; this.vel = 4.2; this.dist = 0; this.zona = 1; this.bioma = 0; this.t = 0; this.banner = 0;
+        this.sold = { pie: SUELO_Y, vy: 0, suelo: true, agachado: false, dash: 0, cdDash: 0 };
+        this.hp = 200; this.hpMax = 200; this.invul = 0;
+        this.obst = []; this.enems = []; this.balas = []; this.polvo = []; this.sangre = [];
+        this.proxObst = 620; this.proxEnem = 420; this.proxZona = 400;
+        this.mouse = false; this.cd = 0; this.pausa = false; this.muerte = null; this.zonas = [];
+        this.record = PROGRESO.recordCorredor || 0; this.nuevo = false;
+    }
+    // ---------------- entrada ----------------
+    saltar() { const s = this.sold; if (s.suelo && !s.agachado && !this.muerte && !this.pausa) { s.vy = -11.8; s.suelo = false; this.humo(210, SUELO_Y, 5); } }
+    agachar(v) { const s = this.sold; if (!s.suelo && v) s.vy += 2.5; else s.agachado = v; }   // en el aire: caida rapida (parkour)
+    dash() { const s = this.sold; if (s.cdDash <= 0 && s.dash <= 0 && !this.muerte && !this.pausa) { s.dash = 16; s.cdDash = 70; this.humo(200, SUELO_Y - 10, 9); } }
+    click() {
+        if (this.pausa) {
+            const z = this.zonas.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
+            if (z) z.accion(); return;
+        }
+        if (this.muerte) { iniciarCarrera(); return; }   // reintentar al instante: el corredor no espera
+        this.mouse = true;
+    }
+    humo(x, y, n) { for (let i = 0; i < n; i++) this.polvo.push({ x: this.camX + x + (Math.random() - 0.5) * 14, y: y - Math.random() * 6, r: 2 + Math.random() * 3, v: 1 }); }
+    morir(titulo) {
+        if (this.muerte) return;
+        this.muerte = { titulo };
+        const m = Math.floor(this.dist);
+        if (m > (PROGRESO.recordCorredor || 0)) { PROGRESO.recordCorredor = m; this.record = m; this.nuevo = true; guardarProgreso(); }   // guardado automatico (PASO 4)
+    }
+    // ---------------- simulacion ----------------
+    actualizar() {
+        if (this.pausa || this.muerte) return;
+        const s = this.sold; this.t++;
+        this.vel = Math.min(8.5, 4.2 + (this.zona - 1) * 0.18);          // la ciudad acelera con cada zona
+        const avanza = this.vel + (s.dash > 0 ? 3.2 : 0);
+        this.camX += avanza; this.dist = this.camX / 10;
+        if (s.dash > 0) s.dash--; if (s.cdDash > 0) s.cdDash--;
+        if (this.invul > 0) this.invul--; if (this.banner > 0) this.banner--;
+        if (this.dist >= this.proxZona) {                                // mundillo nuevo cada 400 m (se repiten)
+            this.proxZona += 400; this.zona++; this.bioma = (this.bioma + 1) % 4; this.banner = 100;
+        }
+        // fisica del soldado
+        s.vy += !s.suelo && s.agachado ? 0.8 : 0.5; s.pie += s.vy;
+        if (s.pie >= SUELO_Y) { if (!s.suelo && s.vy > 7) this.humo(210, SUELO_Y, 4); s.pie = SUELO_Y; s.vy = 0; s.suelo = true; }
+        if (s.suelo && this.t % 5 === 0) this.humo(206, SUELO_Y - 2, 1);   // polvo al correr
+        // obstaculos (muerte seca, orden del Jefe)
+        this.proxObst -= avanza;
+        if (this.proxObst <= 0) {
+            const r = Math.random(), tipo = r < 0.3 ? "muro" : r < 0.55 ? "auto" : r < 0.75 ? "barril" : r < 0.9 ? "valla" : "letrero";
+            const w = { muro: 26, auto: 92, barril: 26, valla: 12, letrero: 70 }[tipo];
+            const h = { muro: 38, auto: 42, barril: 30, valla: 52, letrero: 26 }[tipo];
+            this.obst.push({ tipo, x: this.camX + ANCHO + 80, w, h });
+            this.proxObst = Math.max(200, 330 - this.zona * 8) + Math.random() * 160;
+        }
+        this.obst = this.obst.filter((o) => o.x + o.w > this.camX - 60);
+        const px = this.camX + 190, ph = s.agachado ? 28 : 44, ptop = s.pie - ph;
+        for (const o of this.obst) {
+            if (o.x > px + 40 || o.x + o.w < px) continue;
+            const oTop = o.tipo === "letrero" ? SUELO_Y - 40 - o.h : SUELO_Y - o.h, oBot = o.tipo === "letrero" ? SUELO_Y - 40 : SUELO_Y;
+            if (ptop < oBot && s.pie > oTop) { this.morir(T("corEstampado")); return; }   // muerte seca: te estampaste
+        }
+        // monstruos: SOLO nacen por la derecha (orden del Jefe, dicho dos veces)
+        this.proxEnem -= avanza;
+        if (this.proxEnem <= 0) {
+            const r = Math.random(), xN = this.camX + ANCHO + 60;
+            const e = this.zona >= 6 && r < 0.05 ? new JefeRosa(xN, this.zona)
+                : this.zona >= 4 && r < 0.14 ? new JefeMusculoso(xN, this.zona)
+                : this.zona >= 2 && r < 0.32 ? new Zombi(xN, this.zona, true)
+                : new Zombi(xN, this.zona);                              // hp escalado con escalaOleada (infinito = 0.5 siempre)
+            e.mirando = -1; e.estado = "caminando";
+            this.enems.push({ z: e, paso: 0 });
+            this.proxEnem = Math.max(150, 300 - this.zona * 6) + Math.random() * 200;
+        }
+        for (const m of this.enems) {
+            const z = m.z;
+            z.x -= z.vel * 0.6 + this.vel * 0.15 + (z.tipo === "corredor" ? 1.2 : 0);   // caminan hacia ti (y la ciudad los trae)
+            if (this.invul <= 0 && px < z.x + z.ancho && px + 40 > z.x && ptop < z.y + z.alto && s.pie > z.y) {
+                this.hp -= z.dano; this.invul = 50;
+                if (this.hp <= 0) { this.hp = 0; this.morir("HAS SIDO DEVORADO"); return; }   // monumento intacto
+            }
+        }
+        this.enems = this.enems.filter((m) => m.z.x > this.camX - 120 && m.z.hp > 0);
+        // AK47: auto-fuego hacia la mira, dano crece por zona (+0.2%)
+        if (this.cd > 0) this.cd--;
+        if (this.mouse && this.cd <= 0) {
+            this.cd = 6;
+            const mx = this.camX + 218, my = s.pie - (s.agachado ? 14 : 30);
+            let dx = jugador.mira.x - 218, dy = jugador.mira.y - my;
+            const d = Math.max(20, Math.hypot(dx, dy));
+            this.balas.push({ x: mx, y: my, vx: dx / d * 16, vy: dy / d * 16, vida: 90 });
+        }
+        for (const b of this.balas) {
+            b.x += b.vx; b.y += b.vy; b.vida--;
+            for (const m of this.enems) {
+                const z = m.z;
+                if (b.x > z.x && b.x < z.x + z.ancho && b.y > z.y && b.y < z.y + z.alto) {
+                    z.hp -= 34 * AK_NIVEL(this.zona); b.vida = 0; if (!z.esJefe) z.x += 3;   // retroceso del balazo
+                    for (let i = 0; i < 4; i++) this.sangre.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 2.5, v: 1 });
+                    break;
+                }
+            }
+        }
+        this.balas = this.balas.filter((b) => b.vida > 0 && b.x < this.camX + ANCHO + 80 && b.y < ALTO + 20);
+        for (const p of this.polvo) { p.x += 0.4; p.y -= 0.25; p.r += 0.12; p.v -= 0.03; }
+        this.polvo = this.polvo.filter((p) => p.v > 0);
+        for (const g of this.sangre) { g.x += g.vx; g.y += g.vy; g.vy += 0.15; g.v -= 0.04; }
+        this.sangre = this.sangre.filter((g) => g.v > 0);
+    }
+    // ---------------- dibujo ----------------
+    dibujar(ctx, ahora) {
+        const B = BIOMAS_CARRERA[this.bioma], s = this.sold;
+        const bg = ctx.createLinearGradient(0, 0, 0, SUELO_Y); bg.addColorStop(0, B.c1); bg.addColorStop(1, B.c2);
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, ANCHO, ALTO);
+        // parallax lejano: silueta del mundillo actual
+        ctx.fillStyle = B.medio;
+        for (let i = 0; i < 26; i++) {
+            const wx = ((i * 62 - this.camX * 0.35) % 1612 + 1612) % 1612 - 62;
+            const bh = 60 + ruido(i * 3.1, this.bioma) * 130;
+            ctx.fillRect(wx, SUELO_Y - 60 - bh, 40 + ruido(i, 7) * 26, bh);
+        }
+        // parallax medio: detalles del bioma
+        ctx.fillStyle = B.detalle;
+        for (let i = 0; i < 20; i++) {
+            const wx = ((i * 90 - this.camX * 0.65) % 1800 + 1800) % 1800 - 90;
+            const r2 = ruido(i * 7.7, this.bioma + 3);
+            if (this.bioma === 2) { ctx.fillRect(wx, SUELO_Y - 46, 6, 46); ctx.beginPath(); ctx.moveTo(wx - 18, SUELO_Y - 44); ctx.lineTo(wx + 3, SUELO_Y - 90 - r2 * 40); ctx.lineTo(wx + 24, SUELO_Y - 44); ctx.closePath(); ctx.fill(); }
+            else ctx.fillRect(wx, SUELO_Y - 30 - r2 * 70, 30 + r2 * 30, 30 + r2 * 70);
+        }
+        // suelo con franjas en movimiento (que la velocidad se SIENTA)
+        ctx.fillStyle = B.suelo; ctx.fillRect(0, SUELO_Y, ANCHO, ALTO - SUELO_Y);
+        ctx.fillStyle = "rgba(255,255,255,0.05)";
+        for (let i = 0; i < 30; i++) { const wx = ((i * 70 - this.camX) % 2100 + 2100) % 2100 - 70; ctx.fillRect(wx, SUELO_Y + 8 + (i % 3) * 6, 34, 3); }
+        // mundo: obstaculos, monstruos, sangre (coordenadas del mundo)
+        ctx.save(); ctx.translate(-this.camX, 0);
+        for (const o of this.obst) this.obstaculo(ctx, o);
+        for (const m of this.enems) {
+            m.z.dibujar(ctx);
+            if (m.z.esJefe) barra(ctx, m.z.x + 2, m.z.y - 10, m.z.ancho - 4, 4, Math.max(0, m.z.hp), m.z.maxHp, "#ff5a4a");
+        }
+        for (const g of this.sangre) { ctx.fillStyle = "rgba(180,40,30," + (0.7 * g.v).toFixed(2) + ")"; ctx.fillRect(g.x, g.y, 3, 3); }
+        ctx.restore();
+        // balas (trazadoras)
+        for (const b of this.balas) { ctx.strokeStyle = "#ffd54f"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(b.x - this.camX, b.y); ctx.lineTo(b.x - this.camX - b.vx * 1.6, b.y - b.vy * 1.6); ctx.stroke(); }
+        // soldado (miniSoldado del manual, con el ciclo de piernas del trote)
+        const ciclo = s.suelo ? (Math.sin(this.t * 0.42) > 0 ? 1 : 2) : 2;
+        if (this.invul > 0 && Math.floor(this.t / 4) % 2 === 0) ctx.globalAlpha = 0.45;   // parpadeo al recibir golpe
+        miniSoldado(ctx, 210, s.pie, { piernas: ciclo, dir: 1, agachado: s.agachado, arma: true });
+        ctx.globalAlpha = 1;
+        if (s.dash > 0) { ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { const ly = s.pie - 12 - i * 9; ctx.beginPath(); ctx.moveTo(186, ly); ctx.lineTo(168, ly); ctx.stroke(); } }
+        for (const p of this.polvo) { ctx.fillStyle = "rgba(160,150,120," + (0.3 * p.v).toFixed(2) + ")"; ctx.beginPath(); ctx.arc(p.x - this.camX, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+        // HUD
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#fff"; ctx.font = "bold 20px Arial";
+        ctx.fillText(T("corZona")(this.zona) + "  \u00b7  " + Math.floor(this.dist) + " M", 16, 30);
+        ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial";
+        ctx.fillText(T("corRecord")(this.record), 16, 50);
+        barra(ctx, 16, 58, 200, 10, this.hp, this.hpMax, this.hp > 60 ? "#7dff6b" : "#ff5a4a");
+        ctx.textAlign = "right"; ctx.fillStyle = "#8fd0ff"; ctx.font = "bold 12px Arial";
+        ctx.fillText(T("corArma")(this.zona), ANCHO - 16, 28);
+        ctx.fillStyle = this.t % 60 < 40 ? "#fff6b8" : "rgba(255,246,184,0.5)"; ctx.font = "11px Arial";
+        ctx.fillText(T("corAvanza"), ANCHO - 16, 46);
+        if (this.t < 240) {                                               // consejos de los primeros metros
+            ctx.textAlign = "center"; ctx.fillStyle = "#fff6b8"; ctx.font = "bold 15px Arial";
+            ctx.fillText(T("corHint"), ANCHO / 2, 80);
+        }
+        if (this.banner > 0) {                                            // aviso de zona nueva
+            ctx.textAlign = "center"; ctx.globalAlpha = Math.min(1, this.banner / 30);
+            ctx.fillStyle = "#ffd700"; ctx.font = "bold 40px Arial";
+            ctx.fillText(T("corZona")(this.zona), ANCHO / 2, 130);
+            ctx.globalAlpha = 1;
+        }
+        const v = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 200, ANCHO / 2, ALTO / 2, 640);   // vineta
+        v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.42)");
+        ctx.fillStyle = v; ctx.fillRect(0, 0, ANCHO, ALTO);
+        if (this.pausa) this.pausaP(ctx);
+        if (this.muerte) this.finP(ctx);
+    }
+    obstaculo(ctx, o) {                                                   // los 5 obstaculos del parkour
+        const top = o.tipo === "letrero" ? SUELO_Y - 40 - o.h : SUELO_Y - o.h;
+        if (o.tipo === "muro") {
+            ctx.fillStyle = "#5a5a62"; ctx.fillRect(o.x, top, o.w, o.h);
+            ctx.fillStyle = "rgba(0,0,0,0.25)";
+            for (let y = top + 6; y < SUELO_Y; y += 9) ctx.fillRect(o.x, y, o.w, 1.5);
+            ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fillRect(o.x, top, 4, o.h);
+        } else if (o.tipo === "auto") {
+            ctx.fillStyle = "#6e2a2a"; ctx.fillRect(o.x, SUELO_Y - 26, o.w, 26);
+            ctx.fillStyle = "#8a3a3a"; ctx.fillRect(o.x + 20, SUELO_Y - 42, 40, 18);
+            ctx.fillStyle = "#2a3a4a"; ctx.fillRect(o.x + 26, SUELO_Y - 38, 26, 10);
+            ctx.fillStyle = "#111"; for (const dx of [14, o.w - 20]) { ctx.beginPath(); ctx.arc(o.x + dx, SUELO_Y - 8, 8, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = "rgba(0,0,0,0.2)"; ctx.fillRect(o.x, SUELO_Y - 14, o.w, 4);
+        } else if (o.tipo === "barril") {
+            ctx.fillStyle = "#7a5a1e"; ctx.fillRect(o.x, top, o.w, o.h);
+            ctx.fillStyle = "#5a4014"; ctx.fillRect(o.x, top + 6, o.w, 4); ctx.fillRect(o.x, top + o.h - 10, o.w, 4);
+        } else if (o.tipo === "valla") {
+            ctx.fillStyle = "#8a7a4a"; ctx.fillRect(o.x, top, o.w, o.h);
+            ctx.fillStyle = "#c8a020"; ctx.fillRect(o.x - 2, top + 8, o.w + 4, 4);
+        } else {
+            ctx.fillStyle = "#3a3a42"; ctx.fillRect(o.x + o.w / 2 - 2, 0, 4, top);       // poste colgante
+            ctx.fillStyle = "#c8a020"; ctx.fillRect(o.x, top, o.w, o.h);
+            ctx.fillStyle = "#1a1a1a"; ctx.font = "bold 12px Arial"; ctx.textAlign = "center";
+            ctx.fillText("\u2193", o.x + o.w / 2, top + o.h - 7);                        // agachate!
+        }
+    }
+    pausaP(ctx) {                                                         // overlay de pausa del corredor
+        this.zonas = [];
+        ctx.fillStyle = "rgba(0,0,0,0.82)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffd700"; ctx.font = "bold 46px Arial"; ctx.fillText(T("corPausaT"), ANCHO / 2, 150);
+        const bot = (y, txt, accion) => {
+            const enc = Math.abs(jugador.mira.x - ANCHO / 2) < 140 && Math.abs(jugador.mira.y - y) < 26;
+            ctx.strokeStyle = enc ? "#ffd700" : "#555"; ctx.lineWidth = enc ? 3 : 2; ctx.strokeRect(ANCHO / 2 - 140, y - 26, 280, 52);
+            ctx.fillStyle = enc ? "#ffd700" : "#fff"; ctx.font = "bold 24px Arial"; ctx.fillText(txt, ANCHO / 2, y + 9);
+            this.zonas.push({ x: ANCHO / 2 - 140, y: y - 26, w: 280, h: 52, accion });
+        };
+        bot(240, T("corContinuar"), () => { this.pausa = false; });
+        bot(320, T("corMenu"), () => irAlMenu());
+        dibujarMira(ctx, jugador);
+    }
+    finP(ctx) {                                                           // pantalla de derrota del corredor
+        const m = Math.floor(this.dist);
+        ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 42px Arial";
+        ctx.fillText(this.muerte.titulo, ANCHO / 2, 170);
+        ctx.fillStyle = "#fff"; ctx.font = "18px Georgia";
+        ctx.fillText(T("corDist")(m, this.record), ANCHO / 2, 215);
+        if (this.nuevo && Math.floor(this.t / 20) % 2 === 0) { ctx.fillStyle = "#ffd700"; ctx.font = "bold 22px Arial"; ctx.fillText(T("corNuevo"), ANCHO / 2, 255); }
+        ctx.fillStyle = "#cfd6e0"; ctx.font = "15px Arial";
+        ctx.fillText(T("corReintentar"), ANCHO / 2, 310);
+        ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "12px Arial";
+        ctx.fillText(T("corMenuHint"), ANCHO / 2, 340);
+    }
+}
+
+function iniciarCarrera() {                                               // la zona infinito (sello roto) arranca aqui
+    pararMusicaM1();
+    try { heliSndBucle.pause(); } catch (e) {}
+    try { heliSndLlegada.pause(); } catch (e) {}
+    modoJuego = "infinito"; menuSeccion = null; manualAbierto = false; estado = "jugando";
+    carrera = new Carrera();
 }
 
 // ==================== settings.js ====================
@@ -4997,6 +5271,16 @@ document.addEventListener("keydown", (e) => {
     const k = e.key.toLowerCase();
     if (/^f(5|6|7|8|9|1[0-2])$/.test(k)) { e.preventDefault(); if (estado !== "inicio") dev.tecla(e); return; }   // F5-F12: menu de desarrollador
     if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k)) e.preventDefault();
+    if (carrera) {                                               // PASO 5: el corredor tiene su propio teclado
+        const c = carrera;
+        if (c.pausa) { if (k === "escape" || k === "enter") c.pausa = false; else if (k === "m") irAlMenu(); return; }
+        if (c.muerte) { if (k === "r" || k === " " || k === "enter") iniciarCarrera(); else if (k === "escape" || k === "m") irAlMenu(); return; }
+        if (k === "escape" || k === "p") { c.pausa = true; return; }
+        if (k === CFG.teclas.saltar || k === "w" || k === "arrowup" || k === " ") c.saltar();
+        if (k === CFG.teclas.abajo || k === "s" || k === "arrowdown") c.agachar(true);
+        if (k === CFG.teclas.dash) c.dash();
+        return;   // izquierda PROHIBIDO: la ciudad solo avanza (orden del Jefe)
+    }
     if (estado === "inicio" && manualAbierto) {                  // PASO 3: el libro se hojea con teclado
         if (k === "escape") cerrarManual();
         else if (k === "arrowright" || k === CFG.teclas.der) { if (manualPagina < 2) manualPagina++; }
@@ -5029,6 +5313,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => {
     const k = e.key.toLowerCase();
+    if (carrera) { if (k === CFG.teclas.abajo || k === "s" || k === "arrowdown") carrera.sold.agachado = false; return; }   // PASO 5
     if (k === "arrowleft" || k === CFG.teclas.izq) jugador.entrada.izquierda = false;
     if (k === "arrowright" || k === CFG.teclas.der) jugador.entrada.derecha = false;
     if (k === "arrowdown" || k === CFG.teclas.abajo) jugador.entrada.abajo = false;
@@ -5040,6 +5325,7 @@ canvas.addEventListener("mousemove", (e) => {
     jugador.mira.y = (e.clientY - r.top) * (canvas.height / r.height);
 });
 canvas.addEventListener("mousedown", () => {
+    if (carrera) { carrera.click(); return; }                    // PASO 5: disparar / pausa / reintentar
     if (estado === "inicio") {
         if (menuSeccion === "modos" || menuSeccion === "dificultad") {   // PASO 4: tarjetas y filas anchas (zonas rectangulares completas)
             const z = ZONAS_MODOS.find((q) => jugador.mira.x >= q.x && jugador.mira.x <= q.x + q.w && jugador.mira.y >= q.y && jugador.mira.y <= q.y + q.h);
@@ -5061,10 +5347,11 @@ canvas.addEventListener("mousedown", () => {
     if (cine || cineFinal || creditos) return;
     mousePresionado = true; jugador.disparar();
 });
-document.addEventListener("mouseup", () => { mousePresionado = false; });
-canvas.addEventListener("mouseleave", () => { mousePresionado = false; });
+document.addEventListener("mouseup", () => { mousePresionado = false; if (carrera) carrera.mouse = false; });
+canvas.addEventListener("mouseleave", () => { mousePresionado = false; if (carrera) carrera.mouse = false; });
 window.addEventListener("blur", () => {                          // si cambias de pestana, pausa y suelta las teclas
-    if (estado === "jugando" && !cine && !cineFinal && !creditos) estado = "pausa";
+    if (carrera) { if (estado === "jugando" && !carrera.pausa && !carrera.muerte) carrera.pausa = true; }   // PASO 5: el corredor se pausa solo
+    else if (estado === "jugando" && !cine && !cineFinal && !creditos) estado = "pausa";
     mousePresionado = false; Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
 });
 
@@ -5074,6 +5361,7 @@ function actualizar() {
         if (!heliSndBucle.paused) heliSndBucle.pause();
         if (!heliSndLlegada.paused) heliSndLlegada.pause();
     }
+    if (carrera) { carrera.actualizar(); return; }               // PASO 5: el corredor manda en la zona infinito (la musica M1 descansa)
     if (oleada <= 10 && estado === "jugando") musicaM1(jugador.hp / jugador.hpMax);
     const ft = estado === "jugando" ? jugador.factorTiempo : 1;
     efectos.actualizar(ft); ambiente.actualizar(ft, oleada);
@@ -5273,7 +5561,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.5.7 MODOS (si no lees 1.0.5.7 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.5.8 CORREDOR (si no lees 1.0.5.8 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -5287,6 +5575,7 @@ function panel(titulo, color, lineas) {
 
 function dibujar() {
     const ahora = performance.now();
+    if (carrera) { carrera.dibujar(ctx, ahora); return; }        // PASO 5: el corredor ocupa toda la pantalla
     if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
