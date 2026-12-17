@@ -3999,7 +3999,8 @@ class CinematicaFinal {
 // El heli vuela de vuelta a casa con el soldado a bordo: bosque -> rio -> desierto ->
 // y al final un bosque con una MURALLA GIGANTE custodiada por guardias y carros militares.
 // Los creditos ruedan encima del viaje, con monstruos caminando abajo (cada uno con su paso).
-// Clic o R = acelerar. Al final: clic o R para jugar de nuevo. Musica: la capa de alivio del Jefe.
+// Clic o R = acelerar. Al final: clic o R para jugar de nuevo. SIN musica: orden del Jefe (solo el viaje).
+// v2.2: se retira la capa de curacion de los creditos a peticion del Jefe.
 // v2 FUSION: el elenco REAL del juego (Zombi, Nino, Rosa, Abuelo, FireDemon, Musculoso, corredor y
 // Diederzeit) camina y ataca abajo; los biomas ENTRAN DESLIZANDOSE desde el lado; el texto se bambolea;
 // narrativa de entrada y tarjeta final del Jefe. Base: la mia. Injertos: los mejores de Claude.
@@ -4050,13 +4051,11 @@ class CreditosFinales {
         this._ms = () => { if (creditos !== this) return this.limpiar(); this.avanzar(); };
         document.addEventListener("keydown", this._kd);
         canvas.addEventListener("mousedown", this._ms);
-        try { heliSndBucle.pause(); } catch (e) {}
-        try { SND_M1_CURA.currentTime = 0; SND_M1_CURA.loop = true; SND_M1_CURA.volume = 0.3; SND_M1_CURA.play().catch(() => {}); } catch (e) {}   // la capa mas calma del Jefe de musica
+        try { heliSndBucle.pause(); } catch (e) {}                 // el rotor calla durante el viaje
     }
     limpiar() {
         document.removeEventListener("keydown", this._kd);
         canvas.removeEventListener("mousedown", this._ms);
-        try { SND_M1_CURA.pause(); } catch (e) {}
     }
     avanzar() {
         if (this.listo) { this.terminada = true; return; }
@@ -4651,7 +4650,7 @@ function dibujar() {
         else if (oleada <= 20) ctx.fillText(oleada > 10 ? "LA FRUTERÍA DEL TERROR" : "LA CIUDAD", ANCHO / 2, ALTO / 2 + 35);
         ctx.globalAlpha = 1;
     }
-    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.5.1 CREDITOS v2 (elenco real + guardias con casco y camiones detallados; si no lees 1.0.5.1 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
+    if (estado === "inicio") panel("THE MONSTER 1.0.0 - BUILD CHAD", "#ff4d4d", ["Haz clic para empezar", "Build: 1.0.5.2 CREDITOS v2 (creditos en silencio, orden del Jefe; si no lees 1.0.5.2 aqui, tu archivo es viejo)", "A/D mover · W/Espacio saltar · S agacharse y recoger items · Shift dash",
         "Clic disparar · R recargar · 1/2/3 armas · E granada · F Bullet Time · P pausa"]);
     else if (estado === "pausa") panel("PAUSA", "#ffd700", ["Haz clic o pulsa P para continuar"]);
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", ["Puntaje final: " + Math.floor(puntaje) + "  ·  Oleada " + oleada, "Clic o 'R' para reintentar"]);
