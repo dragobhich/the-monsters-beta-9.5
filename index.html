@@ -46,6 +46,11 @@ const TXT = {
         fSegundoAire: "¡SEGUNDO AIRE!", fAquiVoy: "¡AQUÍ VOY!", fTiempoDetenido: "¡TIEMPO DETENIDO!", fQuemado: "¡QUEMADO!",
         jaJa: "JA JA", f9mm: "¡PISTOLA 9MM!", fApoyo: "¡APOYO AÉREO!", fM4: "¡RIFLE M4 DETECTADO!",
         puntos: "PUNTOS", record: "RÉCORD",
+        skVida: "Vida", skVel: "Velocidad", skDano: "Daño", skElegida: "ELEGIDA", skClicElegir: "Clic para elegir",
+        skFavor: "A favor", skContra: "En contra", skCongelado: "¡CONGELADO!", skEsquivado: "¡ESQUIVADO!",
+        arArmeria: "ARMERÍA", arExplosivos: "EXPLOSIVOS", arCadencia: "CADENCIA", arVelocidad: "VELOCIDAD",
+        arDiametro: "DIÁMETRO", arHabilidad: "HABILIDAD", arEquipada: "EQUIPADA", arClicEquipar: "Clic para equipar",
+        arDesbloqueado: "DESBLOQUEADO", arCono: "cono",
         puntosR: (p, r) => "PUNTOS: " + p + "   ·   RÉCORD: " + r,
         puntosR2: (p, r) => "PUNTOS: " + p + " | RÉCORD: " + r,
         dlgVictoria: "¡Victoria, soldado! Vamos por ti.", dlgDatePrisa: "¡Date prisa, soldado!",
@@ -166,6 +171,11 @@ const TXT = {
         fSegundoAire: "SECOND WIND!", fAquiVoy: "HERE I COME!", fTiempoDetenido: "TIME STOPPED!", fQuemado: "BURNED!",
         jaJa: "HA HA", f9mm: "9MM PISTOL!", fApoyo: "AIR SUPPORT!", fM4: "M4 RIFLE DETECTED!",
         puntos: "SCORE", record: "BEST",
+        skVida: "Health", skVel: "Speed", skDano: "Damage", skElegida: "SELECTED", skClicElegir: "Click to select",
+        skFavor: "Pro", skContra: "Con", skCongelado: "FROZEN!", skEsquivado: "DODGED!",
+        arArmeria: "ARMORY", arExplosivos: "EXPLOSIVES", arCadencia: "FIRE RATE", arVelocidad: "SPEED",
+        arDiametro: "DIAMETER", arHabilidad: "ABILITY", arEquipada: "EQUIPPED", arClicEquipar: "Click to equip",
+        arDesbloqueado: "UNLOCKED", arCono: "cone",
         puntosR: (p, r) => "SCORE: " + p + "   ·   BEST: " + r,
         puntosR2: (p, r) => "SCORE: " + p + " | BEST: " + r,
         dlgVictoria: "Victory, soldier! We're coming for you.", dlgDatePrisa: "Hurry up, soldier!",
@@ -5824,7 +5834,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.font = "10px Arial";
-    ctx.fillText("Build: 1.0.7.0 SKINS Y ARMERIA (si no lees 1.0.6.1 aqui, tu archivo es viejo)", 14, 36);
+    ctx.fillText("Build: 1.0.8.0 TRADUCCION (si no lees 1.0.8.0 aqui, tu archivo es viejo)", 14, 36);
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -5968,6 +5978,46 @@ const SKINS = [
 ["Fantasma de la Fruteria",150,1.15,.9,"Esquiva un golpe cada 10 s","Esquiva magica","Dano bajo",230000,{esquiva:1}],
 ["El Elegido del Jefe",220,1.1,1.1,"+10% de todo","Stats redondos","Sin granadas",260000,{sinG:1}],
 ];
+// ---------- Traduccion EN de las 35 skins (puesta por el frances) ----------
+const SK_EN = {
+"Soldado Raso": ["Plain Soldier", "None", "Balanced", "No bonus"],
+"Runner Callejero": ["Street Runner", "Dash 25% shorter, reload 20% earlier", "Extreme mobility", "Fragile"],
+"Tanque Blindado": ["Armored Tank", "Takes 20% less damage", "Takes a beating", "Slow and heavy"],
+"Francotirador del Techo": ["Rooftop Sniper", "15% critical chance", "Kills fast", "Low HP, slow crouch"],
+"Nina Fugaz": ["Swift Girl", "High jump and double dash", "Dodges everything", "Dies in 3 hits"],
+"Abuelo Mutante": ["Mutant Grandpa", "[Q] Cane strike with knockback", "Pushes enemies", "Slow"],
+"Carnicero de la Fruteria": ["Grocery Butcher", "Shotgun fires 30% faster", "Brutal damage", "Bonus only with shotgun"],
+"Ex-Militar con PTSD": ["Ex-Soldier with PTSD", "Bullet Time +30%", "Time control", "Slow adrenaline"],
+"Obrero con Chaleco": ["Vested Worker", "25% less fire and poison damage", "Tough", "Slow"],
+"Fanatico de las Molotovs": ["Molotov Fanatic", "+2 molotovs, fire +25%", "Area damage", "Less HP"],
+"Ingeniero de Trampas": ["Trap Engineer", "+2 grenades, radius +20%", "Zone control", "Low direct damage"],
+"Medico de Campana": ["Field Medic", "Medkits +50%, pick up without crouching", "Survival", "Hits weak"],
+"Mutante de Espada Volcanica": ["Volcanic Sword Mutant", "[Q] Burning sword slash", "Brutal melee", "Weak at range"],
+"Guardia de Autopista": ["Highway Guard", "+20% against Fire Demons and bosses", "Anti-boss", "Slow"],
+"Gigante de Concreto": ["Concrete Giant", "No knockback", "Absolute tank", "Barely moves"],
+"Jefe Musculoso": ["Muscular Boss", "Hold Shift: charge", "Runs them over", "Slow, costs HP"],
+"Clon Mineral de Diederzeit": ["Diederzeit Mineral Clone", "Freezes an enemy every 12 s", "Control", "Slow reload"],
+"Demente del Parque": ["Park Madman", "+10% damage per combo level", "Scales in streaks", "Fragile"],
+"Cazador de Frutas": ["Fruit Hunter", "Fruits heal double +5", "Sustain", "No extra damage"],
+"Pistolero Veloz": ["Speedy Gunslinger", "Pistol fire rate +25%", "Fast DPS", "-10% shotgun/M4"],
+"Artillero del Heli": ["Heli Gunner", "Ally rockets more often", "Air support", "Nothing before wave 45"],
+"Superviviente de la Muralla": ["Wall Survivor", "+1 magazine, reload 15% faster", "Ammo", "Plain and simple"],
+"Fantasma de la Ciudad": ["City Ghost", "Invulnerable 0.5 s (once per wave)", "Escape artist", "Very fragile"],
+"Cyborg Reciclado": ["Recycled Cyborg", "10% chance not to spend a bullet", "Saver", "No fixed bonus"],
+"Payaso del Apocalipsis": ["Apocalypse Clown", "Random damage 0.8x-1.3x", "Fun chaos", "Unstable"],
+"Taxista del Fin del Mundo": ["Doomsday Cabbie", "Starts with M4", "Mobility + rifle", "Less HP"],
+"Herrero de la Autopista": ["Highway Blacksmith", "M4 reloads and shotgun fires 20% faster", "Heavy DPS", "Slow"],
+"Clon Inestable": ["Unstable Clone", "Explodes on death", "Posthumous revenge", "Low HP"],
+"Cocinero de la Fruteria": ["Grocery Cook", "Drops last 50% longer", "Farming", "Low damage"],
+"Sobreviviente del Mundo 2": ["World 2 Survivor", "+10% against zombies and kids", "Specialist", "Weak against bosses"],
+"Piloto Caido": ["Fallen Pilot", "Grenades and rockets +15%", "Explosives", "Fragile"],
+"Demonio de Bolsillo": ["Pocket Demon", "Flame burst when hit", "Punishes contact", "Low HP"],
+"Guardian del Parque": ["Park Keeper", "+15% with shotgun", "Mid tank", "No mobility"],
+"Fantasma de la Fruteria": ["Grocery Ghost", "Dodges one hit every 10 s", "Magic dodge", "Low damage"],
+"El Elegido del Jefe": ["The Boss's Chosen One", "+10% to everything", "Well-rounded stats", "No grenades"]
+};
+const skT = (s, i) => { const e = CFG.idioma === "en" && SK_EN[s[0]]; return e ? e[i === 0 ? 0 : i === 4 ? 1 : i === 5 ? 2 : 3] : s[i]; };
+
 
 let skinId = 0, verSkins = false, pagSkin = 0, SK = {}, shiftAbajo = false;
 try { skinId = Number(localStorage.getItem("skinZombies")) || 0; } catch (e) {}
@@ -6008,7 +6058,7 @@ function golpear(filtro, dano) {
             const z = enemigos.find((e) => e.cx > 0 && e.cx < ANCHO && Math.abs(e.cx - this.centroX) < 260);
             if (z) {
                 let n = 150; z.actualizar = () => { if (--n <= 0) delete z.actualizar; };
-                efectos.texto(z.cx, z.y - 24, "¡CONGELADO!", "#4df3ff"); this.cdCongela = 720;
+                efectos.texto(z.cx, z.y - 24, T("skCongelado"), "#4df3ff"); this.cdCongela = 720;
             }
         }
         if (SK.emb && shiftAbajo && this.hp > 10 && !this.agachado) {
@@ -6052,7 +6102,7 @@ function golpear(filtro, dano) {
     };
     P.recibirDano = function (n) {
         if (SK.esquiva && !this.cdEsquiva && !this.dios && this.invulnerable <= 0) {
-            this.cdEsquiva = 600; this.invulnerable = 20; efectos.texto(this.centroX, this.y - 20, "¡ESQUIVADO!", "#b388ff"); return false;
+            this.cdEsquiva = 600; this.invulnerable = 20; efectos.texto(this.centroX, this.y - 20, T("skEsquivado"), "#b388ff"); return false;
         }
         const ok = o.recibirDano.call(this, n * (SK.dr ?? 1));
         if (!ok) return ok;
@@ -6121,7 +6171,7 @@ function pantallaSkins() {
     ctx.fillStyle = vin; ctx.fillRect(0, 0, ANCHO, ALTO);
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 30px Impact, Arial"; ctx.fillText("SKINS", ANCHO / 2, 38); ctx.shadowBlur = 0;
-    ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial"; ctx.fillText("RÉCORD: " + Math.floor(record), 860, 36);
+    ctx.fillStyle = "#ffd700"; ctx.font = "bold 14px Arial"; ctx.fillText(T("record") + ": " + Math.floor(record), 860, 36);
     let info = skinActual();
     for (let i = 0; i < 8; i++) {
         const id = pagSkin * 8 + i, s = SKINS[id];
@@ -6132,17 +6182,17 @@ function pantallaSkins() {
         ctx.strokeStyle = elegida ? "#ffd700" : dentro(x, y, w, h) ? "#fff" : "#333"; ctx.lineWidth = 2;
         if (elegida || dentro(x, y, w, h)) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10; }
         ctx.strokeRect(x, y, w, h); ctx.shadowBlur = 0;
-        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "15px Impact, Arial"; ctx.fillText(s[0], x + w / 2, y + 21);
+        ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = "15px Impact, Arial"; ctx.fillText(skT(s, 0), x + w / 2, y + 21);
         if (libre) retrato(x + 40, y + 80, ...colores(id), "#f1c27d"); else retrato(x + 40, y + 80, "#2a2d34", "#2a2d34", "#2a2d34");
         ctx.textAlign = "left"; ctx.font = "13px Arial"; ctx.fillStyle = "#cfd6e0";
-        ["Vida: " + s[1], "Velocidad: " + s[2] + "x", "Daño: " + (s[8].azar ? "0.8-1.3" : s[3]) + "x"].forEach((t, k) => ctx.fillText(t, x + 90, y + 55 + k * 20));
+        [T("skVida") + ": " + s[1], T("skVel") + ": " + s[2] + "x", T("skDano") + ": " + (s[8].azar ? "0.8-1.3" : s[3]) + "x"].forEach((t, k) => ctx.fillText(t, x + 90, y + 55 + k * 20));
         ctx.textAlign = "center"; ctx.fillStyle = libre ? "#7dff9b" : "#ff7a7a";
-        ctx.fillText(elegida ? "ELEGIDA" : libre ? "Clic para elegir" : "🔒 Récord: " + s[7], x + w / 2, y + 138);
+        ctx.fillText(elegida ? T("skElegida") : libre ? T("skClicElegir") : "🔒 " + T("record") + ": " + s[7], x + w / 2, y + 138);
     }
     ctx.textAlign = "center"; ctx.font = "13px Arial";
-    ctx.fillStyle = "#fff"; ctx.fillText(info[0] + " · " + info[4], ANCHO / 2, 386);
-    ctx.fillStyle = "#cfd6e0"; ctx.fillText("A favor: " + info[5] + "   |   En contra: " + info[6], ANCHO / 2, 405);
-    boton("◀", 250, 414, 80, 30); boton("VOLVER", 420, 414, 160, 30); boton("▶", 670, 414, 80, 30);
+    ctx.fillStyle = "#fff"; ctx.fillText(skT(info, 0) + " · " + skT(info, 4), ANCHO / 2, 386);
+    ctx.fillStyle = "#cfd6e0"; ctx.fillText(T("skFavor") + ": " + skT(info, 5) + "   |   " + T("skContra") + ": " + skT(info, 6), ANCHO / 2, 405);
+    boton("◀", 250, 414, 80, 30); boton(T("volver"), 420, 414, 160, 30); boton("▶", 670, 414, 80, 30);
 }
 
 const dibujarSinSkins = dibujar;
@@ -6223,6 +6273,21 @@ const EXPLO_CAT = [
 ["C4 / Semtex",120000,320,300,"Se pega, 2 s","bloque","#c8a878"],
 ["RPG-7 / LAW",200000,340,260,"Cohete recto","cohete","#5d6b2c"],
 ];
+// ---------- Traduccion EN de las habilidades de los explosivos ----------
+const EX_EN = {
+"Rebota y explota": "Bounces and explodes",
+"Charco de fuego 4 s": "Fire puddle 4 s",
+"Humo 5 s, frena": "Smoke 5 s, slows them",
+"Aturde 2 s": "Stuns 2 s",
+"Explosion de area": "Area explosion",
+"Fuego intenso 6 s": "Intense fire 6 s",
+"Disparo en arco": "Arc shot",
+"Cono de 60\u00b0": "60\u00b0 cone",
+"Se pega, 2 s": "Sticks on, 2 s",
+"Cohete recto": "Straight rocket"
+};
+const exT = (t) => CFG.idioma === "en" && EX_EN[t] ? EX_EN[t] : t;
+
 
 const MAT = { n: ["#5a5e68", "#14161b"], a: ["#f0f2f6", "#6b727d"], v: ["#7a8a45", "#2c3416"], s: ["#dbbb85", "#7a5c34"], w: ["#b0713a", "#4a2a12"] };
 const caja = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
@@ -6335,9 +6400,9 @@ function pantallaCatalogo() {
     ctx.fillStyle = "#07070b"; ctx.fillRect(0, 0, ANCHO, ALTO);
     const vin = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 120, ANCHO / 2, ALTO / 2, 560); vin.addColorStop(0, "rgba(44,56,110,0.30)"); vin.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = vin; ctx.fillRect(0, 0, ANCHO, ALTO);
-    ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.textAlign = "left"; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 26px Impact, Arial"; ctx.fillText(armas ? "ARMERÍA" : "EXPLOSIVOS", 15, 38); ctx.shadowBlur = 0;
-    ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("RÉCORD: " + Math.floor(record), 830, 36);
-    (armas ? ["DAÑO", "CADENCIA", "VELOCIDAD"] : ["DIÁMETRO", "DAÑO", "HABILIDAD"]).forEach((t, k) => {
+    ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.textAlign = "left"; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 26px Impact, Arial"; ctx.fillText(armas ? T("arArmeria") : T("arExplosivos"), 15, 38); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText(T("record") + ": " + Math.floor(record), 830, 36);
+    (armas ? [T("skDano"), T("arCadencia"), T("arVelocidad")] : [T("arDiametro"), T("skDano"), T("arHabilidad")]).forEach((t, k) => {
         boton(t, 250 + k * 180, 18, 160, 30);
         if (k === ordenCat) caja("#ffd700", 250 + k * 180, 52, 160, 3);
     });
@@ -6356,13 +6421,13 @@ function pantallaCatalogo() {
         ctx.restore();
         ctx.textAlign = "center"; ctx.font = "12px Arial"; ctx.fillStyle = "#cfd6e0";
         const stats = armas
-            ? ["Daño: " + w[2] + (w[6] > 1 ? " x" + w[6] : ""), "Cadencia: " + w[3] + " ms", "Velocidad: " + w[4]]
-            : ["Diámetro: " + (w[2] || "cono"), "Daño: " + w[3], w[4]];
+            ? [T("skDano") + ": " + w[2] + (w[6] > 1 ? " x" + w[6] : ""), T("arCadencia") + ": " + w[3] + " ms", T("arVelocidad") + ": " + w[4]]
+            : [T("arDiametro") + ": " + (w[2] || T("arCono")), T("skDano") + ": " + w[3], exT(w[4])];
         stats.forEach((t, k) => ctx.fillText(t, x + 94, y + 87 + k * 16));
         ctx.fillStyle = libre ? "#7dff9b" : "#ff7a7a";
-        ctx.fillText(!libre ? "🔒 Récord: " + w[1] : puesta ? "EQUIPADA" : armas ? "Clic para equipar" : "DESBLOQUEADO", x + 94, y + 142);
+        ctx.fillText(!libre ? "🔒 " + T("record") + ": " + w[1] : puesta ? T("arEquipada") : armas ? T("arClicEquipar") : T("arDesbloqueado"), x + 94, y + 142);
     });
-    boton("◀", 250, 400, 80, 30); boton("VOLVER", 420, 400, 160, 30); boton("▶", 670, 400, 80, 30);
+    boton("◀", 250, 400, 80, 30); boton(T("volver"), 420, 400, 160, 30); boton("▶", 670, 400, 80, 30);
 }
 
 const dibujarSinArmeria = dibujar;
@@ -6370,7 +6435,7 @@ dibujar = function () {
     dibujarSinArmeria();
     if (estado !== "inicio" || menuSeccion || manualAbierto || libretaAbierta || bestiarioAbierto) { verCat = null; return; }
     if (verSkins) return;
-    if (verCat) pantallaCatalogo(); else { boton("ARMERÍA", 20, 290, 180, 44); boton("EXPLOSIVOS", 20, 340, 180, 44); }
+    if (verCat) pantallaCatalogo(); else { boton(T("arArmeria"), 20, 290, 180, 44); boton(T("arExplosivos"), 20, 340, 180, 44); }
     dibujarMira(ctx, jugador);
 };
 
