@@ -1,0 +1,88 @@
+========================================================================
+MODELOS BASE 32x32 - THE MONSTERS
+========================================================================
+Hechos por Le Chat (el frances) a pedido del Jefe, para que CLAUDE los
+use de GUÍA y los anime. Son 7 monstruos PARADOS Y SERIOS, tal como el
+Jefe dictó cómo se ven EN REALIDAD. Claude solo tiene que animarlos
+(caminar, atacar, morir) respetando estas siluetas y paletas.
+
+ARCHIVOS (todos 32x32, PNG RGBA, contorno automatico):
+  modelo_base_zombi.png      modelo_base_musculoso.png
+  modelo_base_corredor.png   modelo_base_nino.png
+  modelo_base_rosa.png       modelo_base_abuelo.png
+  modelo_base_diederzeit.png
+  modelo_base_hoja_x8.png    <- los 7 ampliados x8, vista rapida
+  generador_modelos_base.py  <- el script Python que los pinta
+                                (paleta y coordenadas exactas, pixel a
+                                 pixel; correr: python3 generador...py)
+
+------------------------------------------------------------------------
+DICTADO DEL JEFE (reglas de diseño, NO negociables):
+------------------------------------------------------------------------
+* ZOMBI: camina medio ENCORVADO. Su cara es "la cara de muchas personas
+  en el mundo, técnicamente cualquiera" — cara COMÚN, sin caricatura.
+  La camisa la elegimos nosotros: gris rota con hombro caído y manchas.
+* CORREDOR: en realidad nunca existió, solo apareció allí. Para que sea
+  corredor de verdad: camisa deportiva naranja PARA HACER CARDIO y una
+  cara DIFERENTE a la del zombi.
+* JEFE ROSA: piernas musculosas (salta alto) llenas de pelos rosas;
+  torso GRANDE lleno de pelos rosas; brazos fuertes con KATANAS AL
+  REVÉS que hacen una ESTOCADA (el Jefe mandará imágenes de referencia
+  de la katana — esperarlas para el detalle final del arma);
+  cabeza como la de un humano pero cubierta de pelos rosas, solo se ve
+  la cara (ojos y boca); cara SIEMPRE ENOJADA. Ojos rojos PERO el juego
+  los exagera (todos rojos y grandes) — deben verse como OJOS DE
+  PERSONA NORMAL, solo que rojos. La boca muestra los dientes y tiene
+  2 COLMILLOS grandes.
+* MUSCULOSO: sí es así de fuerte pero su cara es "nah" (simple). Su
+  habilidad NO es correr por todo el mapa: SOLO cuando va a atacar
+  pone su brazo y EMPUJA haciendo daño.
+* NIÑO POSEÍDO y ABUELITO: idea de DeepSeek — "como se ven en los
+  dibujos" (niño pálido con globo rojo; abuelo encorvado con bastón).
+* DIEDERZEIT: está bien pero NO tan medieval — solo es un golem hecho
+  del mineral zeit y ya (nada de coronas, capas ni armaduras).
+* REGLA DE ORO DE ANIMACIÓN: caminar DE FRENTE es horrible (solo le
+  queda bien al Fire Demon y al Diederzeit). Todos los demás caminan
+  DE PERFIL. Estas poses paradas son frontales porque así los dictó
+  el Jefe, pero al animar la marcha, usar perfil.
+
+------------------------------------------------------------------------
+PALETAS (hex, por sprite):
+------------------------------------------------------------------------
+ZOMBI:      piel verde  #8fbc6a / sombra #648c46 · ojos y contorno
+            #121410 · camisa gris ROTA #7a8078 · bajo #646a62 ·
+            pantalón #4a5568 · manchas #a83a2a · pies #282c34
+CORREDOR:   piel #f1c27d · pelo #2e2620 · camisa naranja #ff6b35 con
+            franjas blancas · short oscuro · zapatillas blancas
+ROSA:       pelo/torso #d95f9f · sombra pelo #b03e78 · cara piel
+            #f1c27d · ojos rojos NORMALES (chicos) #c0392b · boca
+            #1e1816 · dientes y colmillos #eeeeee · katanas: hoja
+            #dee3ed, empuñadura #3c322a · pies #463e38
+MUSCULOSO:  piel #f1c27d · musculosa blanca #f0f2f6 · pantalón
+            #3d4a5c · entrada calva
+NIÑO:       piel PÁLIDA #e4d2ba · pelo negro · ojos oscuros alargados
+            · globo ROJO #8b1a1a con piolín · short morado
+ABUELO:     abrigo mostaza #8a6d3b · entradas/bigote gris #b0b0b0 ·
+            bastón madera #6b4a2a · joroba en el abrigo
+DIEDERZEIT: mineral #6b7f95 · facetas claras #9fb4c8 · sombra #46586b
+            · vetas zeit CIAN #59d8e6 · ojos cian · SIN elementos
+            medievales
+
+------------------------------------------------------------------------
+NOTAS DE ANIMACIÓN PARA CLAUDE:
+------------------------------------------------------------------------
+- Mantener las SILUETAS y el CONTORNO (píxel oscuro alrededor): es lo
+  que el Jefe aprobó.
+- Zombi: bob de caminar con la joroba marcada, brazos asimétricos
+  (uno colgado, otro adelante).
+- Rosa: la estocada se hace con las katanas AL REVÉS (empuñadura
+  arriba, hoja hacia abajo, el brazo clava hacia abajo/adelante).
+- Musculoso: animación de embestida SOLO al atacar (pone el brazo y
+  empuja); caminar normal lento.
+- Corredor: zancada larga, brazos de cardio.
+- Diederzeit y Fire Demon: pueden seguir animando de frente.
+- El niño flota un poco (lo sostiene "algo") y el abuelo camina
+  encorvado apoyado en el bastón.
+
+PENDIENTE: el Jefe mandará imágenes de referencia de la KATANA del
+Rosa. Usarlas para afinar la hoja (largo, curva, tsuba) cuando lleguen.
