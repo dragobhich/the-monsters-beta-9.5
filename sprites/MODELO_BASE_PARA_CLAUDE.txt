@@ -1,96 +1,102 @@
 ========================================================================
-MODELOS BASE 32x32 - THE MONSTERS
+DOSSIER PARA CLAUDE - THE MONSTERS (v3 - ACTUALIZADO)
 ========================================================================
-Hechos por Le Chat (el frances) a pedido del Jefe, para que CLAUDE los
-use de GUÍA y los anime. Son 7 monstruos PARADOS Y SERIOS, tal como el
-Jefe dictó cómo se ven EN REALIDAD. Claude solo tiene que animarlos
-(caminar, atacar, morir) respetando estas siluetas y paletas.
+Actualizado por Le Chat por orden del Jefe. LEER TODO antes de tocar
+nada. Hay una NOVEDAD GRANDE respecto a las versiones anteriores: el
+Jefe ahora genera los sprites base con INTELIGENCIA ARTIFICIAL
+(PixelLab, 64x64) y tu trabajo cambia de "usar mis modelos" a
+"recolorar y ANIMAR los modelos del Jefe".
 
-ARCHIVOS (todos 32x32, PNG RGBA, contorno automatico):
-  modelo_base_zombi.png      modelo_base_musculoso.png
-  modelo_base_corredor.png   modelo_base_nino.png
-  modelo_base_rosa.png       modelo_base_abuelo.png
-  modelo_base_diederzeit.png
-  modelo_base_hoja_x8.png    <- los 7 ampliados x8, vista rapida
-  generador_modelos_base.py  <- el script Python que los pinta
-                                (paleta y coordenadas exactas, pixel a
-                                 pixel; correr: python3 generador...py)
+------------------------------------------------------------------------
+SITUACIÓN ACTUAL (lo nuevo de lo nuevo):
+------------------------------------------------------------------------
+1. El Jefe rechazó los modelos base hechos a mano de Le Chat ("caga
+   vinci", cita literal). Se mantienen en este directorio SOLO como
+   referencia de paleta y silueta (modelo_base_*.png + generador).
+2. El Jefe está generando los sprites base de verdad con PixelLab
+   (modo pro_flash, 64x64, fondo transparente, vista SOUTH/parado).
+   Los irá mandando al chat y Le Chat los subirá a este directorio.
+   Cuando aparezcan archivos tipo "pixellab_zombi_64.png", ESA es la
+   base oficial. Los modelo_base_* viejos quedan de referencia.
+3. ESTADO DE GENERACIÓN PixelLab (ir tachando a medida que lleguen):
+   [x] ZOMBI    (generado - el que tenia pulsera de hospital, lore gratis)
+   [ ] CORREDOR
+   [ ] ROSA     (el JEFE ROSA: prioridad, katanas invertidas)
+   [ ] MUSCULOSO
+   [ ] NINO
+   [ ] ABUELO
+   [ ] DIEDERZEIT
+
+------------------------------------------------------------------------
+TU MISIÓN, CLAUDE (por orden del Jefe):
+------------------------------------------------------------------------
+MISION 1 - RECOLOR DE PIEL:
+   El Jefe pidió literal: "que me quite la piel normal a verde oscuro".
+   -> En el ZOMBI de PixelLab (y en cualquier monstruo que salga con
+      piel humana normal donde no corresponde), recolorear la piel a
+      VERDE OSCURO podrido. Sugerencia de paleta para el zombi:
+      base #4a6b3a -> sombra #2f4724, con brillos #5d7f4a.
+   -> OJO: NO tocar la piel de los que DEBEN ser humanos normales
+      (corredor deportista, musculoso bronceado, nino PALIDO, abuelo
+      anciano). La regla del verde es para el zombi/corredor infectado
+      si el Jefe lo confirma. Ante la duda, preguntar al Jefe.
+
+MISION 2 - SPRITES DE MOVIMIENTO:
+   El Jefe pidió: "que me de los sprites de movimiento".
+   -> Animar los modelos base: caminar, atacar, recibir daño, morir.
+   -> Reglas de animación abajo (siguen vigentes).
 
 ------------------------------------------------------------------------
 DICTADO DEL JEFE (reglas de diseño, NO negociables):
 ------------------------------------------------------------------------
-* ZOMBI: camina medio ENCORVADO. Su cara es "la cara de muchas personas
-  en el mundo, técnicamente cualquiera" — cara COMÚN, sin caricatura.
-  La camisa la elegimos nosotros: gris rota con hombro caído y manchas.
-* CORREDOR: en realidad nunca existió, solo apareció allí. Para que sea
-  corredor de verdad: camisa deportiva naranja PARA HACER CARDIO y una
-  cara DIFERENTE a la del zombi.
-* JEFE ROSA: piernas musculosas (salta alto) llenas de pelos rosas;
+* ZOMBI: camina medio ENCORVADO. Cara "de muchas personas en el mundo,
+  técnicamente cualquiera" — cara COMÚN, sin caricatura. Camisa gris
+  rota con hombro caído y manchas (la eligió el equipo).
+* CORREDOR: nunca existió, "solo apareció allí". Camisa deportiva
+  naranja PARA HACER CARDIO y cara DIFERENTE a la del zombi.
+* JEFE ROSA: piernas musculosas llenas de pelos rosas (salta alto);
   torso GRANDE lleno de pelos rosas; brazos fuertes con KATANAS AL
   REVÉS que hacen una ESTOCADA (el Jefe mandará imágenes de referencia
-  de la katana — esperarlas para el detalle final del arma);
-  cabeza como la de un humano pero cubierta de pelos rosas, solo se ve
-  la cara (ojos y boca); cara SIEMPRE ENOJADA. Ojos rojos PERO el juego
-  los exagera (todos rojos y grandes) — deben verse como OJOS DE
-  PERSONA NORMAL, solo que rojos. La boca muestra los dientes y tiene
-  2 COLMILLOS grandes.
-* MUSCULOSO: sí es así de fuerte pero su cara es "nah" (simple). Su
-  habilidad NO es correr por todo el mapa: SOLO cuando va a atacar
-  pone su brazo y EMPUJA haciendo daño.
-* NIÑO POSEÍDO y ABUELITO: idea de DeepSeek — "como se ven en los
-  dibujos" (niño pálido con globo rojo; abuelo encorvado con bastón).
-* DIEDERZEIT: está bien pero NO tan medieval — solo es un golem hecho
-  del mineral zeit y ya (nada de coronas, capas ni armaduras).
-* REGLA DE ORO DE ANIMACIÓN: caminar DE FRENTE es horrible (solo le
-  queda bien al Fire Demon y al Diederzeit). Todos los demás caminan
-  DE PERFIL. Estas poses paradas son frontales porque así los dictó
-  el Jefe, pero al animar la marcha, usar perfil.
+  de la katana — llegarán); cabeza humana cubierta de pelos rosas,
+  solo se ve la cara; SIEMPRE ENOJADO; ojos rojos PERO como OJOS DE
+  PERSONA NORMAL (el juego los exagera con ojos grandes rojos — el
+  modelo base debe ser normal, chico). Boca con dientes y 2 COLMILLOS.
+* MUSCULOSO: sí es fortachón pero cara simple ("nah"). Su habilidad NO
+  es correr por todo el mapa: SOLO al atacar pone el brazo y EMPUJA
+  haciendo daño.
+* NIÑO POSEÍDO y ABUELITO: idea de DeepSeek — como los dibujos (niño
+  pálido con globo rojo; abuelo encorvado con bastón).
+* DIEDERZEIT: golem del mineral zeit, NO medieval (cero coronas,
+  capas ni armaduras). El Fire Demon también existe ya en el juego.
 
 ------------------------------------------------------------------------
-PALETAS (hex, por sprite):
+REGLAS DE ANIMACIÓN (vigentes):
 ------------------------------------------------------------------------
-ZOMBI:      piel verde degradada #aacd7d -> #628a44 · mandíbula pálida
-            #ded2ba · ojos blanco+pupila · camisa gris ROTA #989e96 ->
-            #5c625c con panza asomada y costuras · jean #5a667c ->
-            #3e485c · sangre #aa3a2a · zapatos #2d3038
-CORREDOR:   piel #f6d098 -> #c28e60 · pelo castaño #342822 · camisa
-            naranja degradada #ff9155 -> #cd4216 con franjas blancas
-            · short azul #343a4e -> #242a3a · zapatillas blancas
-ROSA:       pelo/torso degradado #f29bca -> #ae3c76 con textura de
-            pelos (3 tonos) · cara piel #f6d098 · cejas #3c282c ·
-            ojos rojos NORMALES (1px) #c0392b · boca #341a1a ·
-            dientes/colmillos #eeeeee · katanas: hoja #eef1f7 con
-            brillo blanco, tsuba dorada #d8b45a, empuñadura #4a3a2a
-MUSCULOSO:  piel #f6d098 -> #c28e60 · musculosa blanca #f2f4f8 ->
-            #ccd2da con escote · cinturón #464038 con hebilla dorada
-            · pantalón #505c72 -> #384256
-NIÑO:       piel PÁLIDA #eedeca -> #d2beaa · pelo #2c2422 · ojos
-            GRANDES oscuros 2x2 con brillo · camiseta #c4d0de ->
-            #8090a4 · globo ROJO degradado #de4c4c -> #801818 con
-            brillo y hilo · short #46405c
-ABUELO:     abrigo mostaza degradado #c6a262 -> #7e6232 ABIERTO con
-            camisa interior y botones · calvo con pelo lateral gris
-            · BIGOTE grande #d0d0d0 · bastón #6e4a2a · joroba
-DIEDERZEIT: mineral facetado #9eb4c8 -> #3e4e62 con placas · VETA
-            ZEIT cian en zigzag por el pecho #59d8e6 con núcleos
-            #82f2fa · ojos-veta cian · esquirlas flotando · SIN
-            elementos medievales
-
-------------------------------------------------------------------------
-NOTAS DE ANIMACIÓN PARA CLAUDE:
-------------------------------------------------------------------------
-- Mantener las SILUETAS y el CONTORNO (píxel oscuro alrededor): es lo
-  que el Jefe aprobó.
-- Zombi: bob de caminar con la joroba marcada, brazos asimétricos
-  (uno colgado, otro adelante).
-- Rosa: la estocada se hace con las katanas AL REVÉS (empuñadura
-  arriba, hoja hacia abajo, el brazo clava hacia abajo/adelante).
-- Musculoso: animación de embestida SOLO al atacar (pone el brazo y
-  empuja); caminar normal lento.
+- Caminar DE FRENTE es horrible (dicho del Jefe). Solo el Fire Demon y
+  el Diederzeit quedan bien de frente — ellos pueden animar frontal.
+  TODOS los demás caminan DE PERFIL. Las poses paradas frontales son
+  solo la referencia del Jefe.
+- Mantener siluetas y contorno oscuro: es lo aprobado.
+- Zombi: bob de caminar con joroba marcada, brazos asimétricos.
+- Rosa: la estocada es con las katanas AL REVÉS (empuñadura arriba,
+  hoja abajo, clava hacia abajo/adelante).
+- Musculoso: embestida SOLO al atacar; caminar normal lento.
 - Corredor: zancada larga, brazos de cardio.
-- Diederzeit y Fire Demon: pueden seguir animando de frente.
-- El niño flota un poco (lo sostiene "algo") y el abuelo camina
-  encorvado apoyado en el bastón.
+- Niño: flota un poco (lo sostiene "algo"); globo siempre visible.
+- Abuelo: camina encorvado apoyado en el bastón.
 
-PENDIENTE: el Jefe mandará imágenes de referencia de la KATANA del
-Rosa. Usarlas para afinar la hoja (largo, curva, tsuba) cuando lleguen.
+------------------------------------------------------------------------
+FLUJO DE TRABAJO RECOMENDADO:
+------------------------------------------------------------------------
+1. Esperar los PNG de PixelLab que suba Le Chat (64x64, transparente).
+2. Recolor de piel según Misión 1.
+3. Animar (Misión 2) respetando el dictado. Si generas frames,
+   entregarlos como spritesheets horizontales con el mismo tamaño de
+   celda por frame y nombrar: anim_<monstruo>_<accion>.png
+   (acciones mínimas: walk, attack, hit, death).
+4. El juego se dibuja con canvas 2D — la integración al código la hace
+   Le Chat o Claude con aviso; NO tocar index.html sin coordinar.
+5. Monumentos intocables: "HAS SIDO DEVORADO" y "THE MONSTERS".
+
+PENDIENTE: imágenes de referencia de la KATANA del Rosa (el Jefe las
+mandará). Esperarlas antes de fijar el detalle final de las katanas.
