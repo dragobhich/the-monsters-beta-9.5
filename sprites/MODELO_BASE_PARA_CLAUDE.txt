@@ -49,24 +49,32 @@ DICTADO DEL JEFE (reglas de diseño, NO negociables):
 ------------------------------------------------------------------------
 PALETAS (hex, por sprite):
 ------------------------------------------------------------------------
-ZOMBI:      piel verde  #8fbc6a / sombra #648c46 · ojos y contorno
-            #121410 · camisa gris ROTA #7a8078 · bajo #646a62 ·
-            pantalón #4a5568 · manchas #a83a2a · pies #282c34
-CORREDOR:   piel #f1c27d · pelo #2e2620 · camisa naranja #ff6b35 con
-            franjas blancas · short oscuro · zapatillas blancas
-ROSA:       pelo/torso #d95f9f · sombra pelo #b03e78 · cara piel
-            #f1c27d · ojos rojos NORMALES (chicos) #c0392b · boca
-            #1e1816 · dientes y colmillos #eeeeee · katanas: hoja
-            #dee3ed, empuñadura #3c322a · pies #463e38
-MUSCULOSO:  piel #f1c27d · musculosa blanca #f0f2f6 · pantalón
-            #3d4a5c · entrada calva
-NIÑO:       piel PÁLIDA #e4d2ba · pelo negro · ojos oscuros alargados
-            · globo ROJO #8b1a1a con piolín · short morado
-ABUELO:     abrigo mostaza #8a6d3b · entradas/bigote gris #b0b0b0 ·
-            bastón madera #6b4a2a · joroba en el abrigo
-DIEDERZEIT: mineral #6b7f95 · facetas claras #9fb4c8 · sombra #46586b
-            · vetas zeit CIAN #59d8e6 · ojos cian · SIN elementos
-            medievales
+ZOMBI:      piel verde degradada #aacd7d -> #628a44 · mandíbula pálida
+            #ded2ba · ojos blanco+pupila · camisa gris ROTA #989e96 ->
+            #5c625c con panza asomada y costuras · jean #5a667c ->
+            #3e485c · sangre #aa3a2a · zapatos #2d3038
+CORREDOR:   piel #f6d098 -> #c28e60 · pelo castaño #342822 · camisa
+            naranja degradada #ff9155 -> #cd4216 con franjas blancas
+            · short azul #343a4e -> #242a3a · zapatillas blancas
+ROSA:       pelo/torso degradado #f29bca -> #ae3c76 con textura de
+            pelos (3 tonos) · cara piel #f6d098 · cejas #3c282c ·
+            ojos rojos NORMALES (1px) #c0392b · boca #341a1a ·
+            dientes/colmillos #eeeeee · katanas: hoja #eef1f7 con
+            brillo blanco, tsuba dorada #d8b45a, empuñadura #4a3a2a
+MUSCULOSO:  piel #f6d098 -> #c28e60 · musculosa blanca #f2f4f8 ->
+            #ccd2da con escote · cinturón #464038 con hebilla dorada
+            · pantalón #505c72 -> #384256
+NIÑO:       piel PÁLIDA #eedeca -> #d2beaa · pelo #2c2422 · ojos
+            GRANDES oscuros 2x2 con brillo · camiseta #c4d0de ->
+            #8090a4 · globo ROJO degradado #de4c4c -> #801818 con
+            brillo y hilo · short #46405c
+ABUELO:     abrigo mostaza degradado #c6a262 -> #7e6232 ABIERTO con
+            camisa interior y botones · calvo con pelo lateral gris
+            · BIGOTE grande #d0d0d0 · bastón #6e4a2a · joroba
+DIEDERZEIT: mineral facetado #9eb4c8 -> #3e4e62 con placas · VETA
+            ZEIT cian en zigzag por el pecho #59d8e6 con núcleos
+            #82f2fa · ojos-veta cian · esquirlas flotando · SIN
+            elementos medievales
 
 ------------------------------------------------------------------------
 NOTAS DE ANIMACIÓN PARA CLAUDE:
