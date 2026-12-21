@@ -3458,6 +3458,63 @@ class Zombi extends Enemigo {
     };
 })();
 
+// ==================== CORREDOR SPRITE (64x64) ====================
+// PEGAR justo ANTES de:  // ---------------- Jefe Rosa (salta y da estocadas) ----------------
+// (debajo del bloque del zombie, si ya lo pegaste; el orden no importa). Cambia solo al zombie corredor.
+(function () {
+    const HOJA = new Image();                                  // fotogramas 0-7 correr, 8-11 atacar
+    HOJA.src = "data:image/png;base64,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";
+
+    const MS_PASO = 55;                                        // ms por fotograma de carrera (menos = mas rapido)
+    const DUR = [6, 6, 8, 8];                                  // frames de juego de cada fotograma de ataque
+    const IMPACTO = DUR[0] + DUR[1];                           // el dano entra cuando cae el zarpazo (3er fotograma)
+    const TOTAL = DUR.reduce((a, b) => a + b, 0);
+    const FRENO = 32;                                          // se planta a la distancia de sus garras (0 = se te sube encima)
+    const ALTO = 58;                                           // hitbox a la altura del sprite
+    const CENTRO = 33, PIE = 63;                               // punto de apoyo dentro de la celda de 64x64
+
+    const base = { actualizar: Zombi.prototype.actualizar, dibujar: Zombi.prototype.dibujar };
+
+    function preparar(z) {                                     // una sola vez: agranda la hitbox sin mover los pies
+        if (z.conSprite) return;
+        z.conSprite = true; z.y -= ALTO - z.alto; z.alto = ALTO; z.tAtaque = -1;
+    }
+
+    Zombi.prototype.actualizar = function (c) {
+        if (!this.corredor) return base.actualizar.call(this, c);
+        preparar(this);
+        const j = c.jugador;
+        this.mirar(j);
+        this.quieto = Math.abs(j.centroX - this.cx) <= FRENO;
+        if (!this.quieto) this.seguir(j, c.f);
+        if (this.tAtaque < 0) {                                // no esta atacando: ¿puede empezar?
+            if (this.toca(j) && c.ahora - this.ultimoGolpe > 1000) { this.tAtaque = 0; this.golpeo = false; this.ultimoGolpe = c.ahora; }
+            return;
+        }
+        this.tAtaque += c.f;                                   // respeta Bullet Time y tiempo detenido
+        if (!this.golpeo && this.tAtaque >= IMPACTO) { this.golpeo = true; if (this.toca(j)) j.recibirDano(this.dano); }
+        if (this.tAtaque >= TOTAL) this.tAtaque = -1;
+    };
+
+    Zombi.prototype.dibujar = function (ctx) {
+        if (!this.corredor || !HOJA.complete || !HOJA.naturalWidth) return base.dibujar.call(this, ctx);
+        preparar(this);
+        let n;
+        if (this.tAtaque >= 0) {
+            let t = this.tAtaque, i = 0;
+            while (i < DUR.length - 1 && t >= DUR[i]) t -= DUR[i++];
+            n = 8 + i;
+        } else n = this.quieto ? 8 : Math.floor(performance.now() / MS_PASO + this.anim) % 8;   // plantado = en guardia (fotograma de agazapado)
+        this.sombra(ctx, 20, 5);
+        ctx.save();
+        ctx.translate(Math.round(this.cx), Math.round(this.y + this.alto));
+        ctx.scale(this.mirando, 1);
+        ctx.imageSmoothingEnabled = false;                     // pixeles nitidos
+        ctx.drawImage(HOJA, n * 64, 0, 64, 64, -CENTRO, -PIE, 64, 64);
+        ctx.restore();
+    };
+})();
+
 // ---------------- Jefe Rosa (salta y da estocadas) ----------------
 function katana(ctx, x, y, sx, rot, fase) {
     ctx.save(); ctx.translate(x, y); ctx.scale(sx, 1); ctx.rotate(rot);
@@ -6625,7 +6682,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.12.0 ZOMBIE SPRITE CLAUDE", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.13.0 CORREDOR SPRITE CLAUDE", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
