@@ -2,11 +2,11 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>The Monster 1.0.0</title>
     <style>
         body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
-        canvas { background: #000; cursor: none; max-width: 100vw; max-height: 100vh; }
+        canvas { background: #000; cursor: none; max-width: 100vw; max-height: 100vh; touch-action: none; -webkit-user-select: none; user-select: none; }
     </style>
 </head>
 <body>
@@ -5211,6 +5211,19 @@ class DevMenu {
         }
     }
 
+    // PASO 14: trampas tocables (los chips se registran en dibujar cuando ES_MOVIL)
+    tocar(mx, my) {
+        if (!this.abierto || !this.zonasDev) return false;
+        for (const z of this.zonasDev) {
+            if (mx >= z.x && mx <= z.x + z.w && my >= z.y && my <= z.y + z.h) {
+                if (z.key === "F5" && typeof toggleDevMovil === "function") toggleDevMovil();   // CERRAR = el boton DEV de bolsillo: cierra Y despausa (si el DEV fue quien pauso)
+                else this.tecla({ key: z.key, shiftKey: !!z.shift, repeat: false });
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Cajas de colision (para depurar). Se dibuja DENTRO de la escena.
     dibujarHitboxes(ctx, j, enemigos, drops) {
         ctx.lineWidth = 1;
@@ -5256,8 +5269,34 @@ class DevMenu {
             const fy = y + 42 + i * 18;
             ctx.fillStyle = "#9fe8b4"; ctx.fillText(tecla, x + 10, fy);
             ctx.fillStyle = "#d8e8dc"; ctx.fillText(nombre, x + 70, fy);
-            ctx.fillStyle = color; ctx.textAlign = "right"; ctx.fillText(valor, x + w - 10, fy); ctx.textAlign = "left";
+            ctx.fillStyle = color; ctx.textAlign = "right"; ctx.fillText(valor, ES_MOVIL ? x + 236 : x + w - 10, fy); ctx.textAlign = "left";
         });
+        if (ES_MOVIL) {                                              // PASO 14: chips tocables (una zona por trampa)
+            this.zonasDev = [];
+            const CHIPS = [
+                [["DIOS", "F6", false]], [["HIT", "F6", true]], [["-", "F7", true], ["+", "F7", false]],
+                [["-", "F8", true], ["+", "F8", false]], [["REPO", "F9", false]], [["MOL", "F9", true]],
+                [["MUN", "F10", false]], [["VEL", "F10", true]], [["-", "F11", true], ["+", "F11", false]],
+                [["INV", "F12", false]], [["KILL", "F12", true]],
+            ];
+            ctx.font = "10px monospace";
+            CHIPS.forEach((chips, i) => {
+                const fy = y + 42 + i * 18;
+                let cx2 = x + w - 10;
+                for (let c = chips.length - 1; c >= 0; c--) {
+                    const [lab, key, sh] = chips[c];
+                    const cw = lab.length > 1 ? 42 : 26;
+                    cx2 -= cw + 4;
+                    ctx.strokeStyle = "#3f8f58"; ctx.lineWidth = 1; ctx.strokeRect(cx2, fy - 12, cw, 15);
+                    ctx.fillStyle = "#7dff9b"; ctx.textAlign = "center"; ctx.fillText(lab, cx2 + cw / 2, fy - 1); ctx.textAlign = "left";
+                    this.zonasDev.push({ x: cx2 - 3, y: fy - 14, w: cw + 6, h: 19, key, shift: sh });
+                }
+            });
+            const cxc = x + w - 74;                                   // chip CERRAR en la cabecera del panel
+            ctx.strokeStyle = "#3f8f58"; ctx.lineWidth = 1; ctx.strokeRect(cxc, y + 6, 64, 18);
+            ctx.fillStyle = "#7dff9b"; ctx.textAlign = "center"; ctx.fillText("CERRAR", cxc + 32, y + 19); ctx.textAlign = "left";
+            this.zonasDev.push({ x: cxc - 3, y: y + 4, w: 70, h: 22, key: "F5", shift: false });
+        } else this.zonasDev = null;
         const s = j.stats(), sy = y + 42 + filas.length * 18 + 8;
         ctx.fillStyle = "#6aa87c"; ctx.fillText("FPS " + this.fps + " · oleada " + j.oleada() + " · enemigos " + s.enemigos + " (+" + s.porAparecer + ")", x + 10, sy);
         ctx.fillText("balas " + s.balas + " · particulas " + s.particulas + " · drops " + s.drops + " · molotovs usadas " + s.molotovs, x + 10, sy + 16);
@@ -6467,6 +6506,164 @@ window.addEventListener("blur", () => {                          // si cambias d
     mousePresionado = false; Object.assign(jugador.entrada, { izquierda: false, derecha: false, abajo: false });
 });
 
+// ==================== CONTROLES MOVILES (PASO 14) ====================
+// El juego nacio raton+teclado: en una pantalla tactil la mira no seguia al dedo
+// y los menus eran inalcanzables. Ahora: joystick de correr (con flick de salto
+// y agacharse), botones para TODO lo del PC (salto, dash, recarga, Bullet Time,
+// granada, cambiar arma, pausa), tap en la escena = apuntar + disparar, y boton
+// DEV que abre el menu de desarrollador CON PAUSA y todas sus trampas tocables
+// (los chips del DevMenu: DIOS, HITBOX, oleadas, reponer, municion infinita,
+// velocidad, invocar, eliminar). En el corredor: sus propios botones.
+let ES_MOVIL = (navigator.maxTouchPoints > 0) || ("ontouchstart" in window) || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);   // let: __setMovil lo cambia en caliente (y en tests)
+const JOY_X = 96, JOY_Y = 352, RADIO_JOY = 58;
+let ARMA_IDX = 0, devPauso = false, saltoJoy = false, joyDX = 0, joyDY = 0;
+const toques = new Map();
+
+function cicloArma() {                                          // el boton ARMA recorre 1->2->3
+    const prev = jugador.arma, m2 = oleada > 10;
+    for (let i = 1; i <= 3; i++) {
+        const idx = (ARMA_IDX + i) % 3;
+        jugador.cambiarArma(idx + 1, m2);
+        if (jugador.arma !== prev) { ARMA_IDX = idx; return; }
+    }
+}
+function toggleDevMovil() {                                     // el F5 de bolsillo: abre el menu Y pausa todo
+    dev.abierto = !dev.abierto;
+    if (dev.abierto) {
+        if (carrera) carrera.pausa = true;
+        else if (estado === "jugando") { estado = "pausa"; devPauso = true; }
+    } else {
+        if (carrera) carrera.pausa = false;
+        else if (devPauso && estado === "pausa") estado = "jugando";
+        devPauso = false;
+    }
+}
+const BOTONES_MOVIL = [
+    { id: "pausa", x: 972, y: 24, r: 18, label: "II", accion: () => { estado = estado === "pausa" ? "jugando" : "pausa"; } },
+    { id: "dev", x: 926, y: 24, r: 18, label: "DEV", accion: toggleDevMovil },
+    { id: "arma", x: 972, y: 76, r: 22, label: "ARMA", accion: cicloArma },
+    { id: "rec", x: 924, y: 76, r: 22, label: "REC", accion: () => jugador.recargar() },
+    { id: "bt", x: 876, y: 76, r: 22, label: "BT", accion: () => jugador.activarBulletTime() },
+    { id: "gran", x: 828, y: 76, r: 22, label: "GRAN", accion: () => lanzarGranada() },
+    { id: "aga", x: 780, y: 76, r: 22, label: "AGA", hold: true, accion: null },
+    { id: "salto", x: 912, y: 382, r: 40, label: "SALTO", accion: () => jugador.saltar() },
+    { id: "dash", x: 828, y: 346, r: 27, label: "DASH", accion: () => jugador.dash() },
+];
+const BOTONES_CARRERA = [
+    { id: "pausa", x: 972, y: 24, r: 18, label: "II", accion: () => { if (carrera && !carrera.muerte) carrera.pausa = !carrera.pausa; } },
+    { id: "rec", x: 972, y: 76, r: 22, label: "REC", accion: () => carrera.recargar() },
+    { id: "bt", x: 924, y: 76, r: 22, label: "BT", accion: () => carrera.bulletTime() },
+    { id: "gran", x: 876, y: 76, r: 22, label: "GRAN", accion: () => carrera.granada() },
+    { id: "aga", x: 828, y: 76, r: 22, label: "AGA", hold: true, accion: null },
+    { id: "salto", x: 912, y: 382, r: 40, label: "SALTO", accion: () => carrera.saltar() },
+    { id: "dash", x: 828, y: 346, r: 27, label: "DASH", accion: () => carrera.dash() },
+];
+function botonesActivos() {
+    if (!ES_MOVIL) return [];
+    if (carrera) return (carrera.pausa || carrera.muerte) ? BOTONES_CARRERA.filter((b) => b.id === "pausa") : BOTONES_CARRERA;
+    if (estado === "jugando") return BOTONES_MOVIL;
+    if (estado === "pausa") return BOTONES_MOVIL.filter((b) => b.id === "pausa" || b.id === "dev");
+    return [];
+}
+function toqueAWorld(cx, cy) { const r = canvas.getBoundingClientRect(); return [(cx - r.left) * (canvas.width / r.width), (cy - r.top) * (canvas.height / r.height)]; }
+function clicTactil(mx, my, down) {                             // menus: reutilizo el click canon con un MouseEvent sintetico
+    try {
+        const r = canvas.getBoundingClientRect();
+        const ev = new MouseEvent(down ? "mousedown" : "mouseup", { clientX: r.left + mx * (r.width / canvas.width), clientY: r.top + my * (r.height / canvas.height), bubbles: true });
+        (down ? canvas : document).dispatchEvent(ev);
+    } catch (err) {}
+}
+function joyAplicar() {                                         // correr, agacharse y flick de salto
+    const dz = 10, max = 40;
+    const dx = Math.max(-max, Math.min(max, joyDX)), dy = Math.max(-max, Math.min(max, joyDY));
+    jugador.entrada.izquierda = dx < -dz;
+    jugador.entrada.derecha = dx > dz;
+    if (dy < -26) { if (!saltoJoy) { saltoJoy = true; jugador.saltar(); } } else saltoJoy = false;
+    jugador.entrada.abajo = dy > 26;
+}
+function joySoltar() { joyDX = joyDY = 0; saltoJoy = false; jugador.entrada.izquierda = false; jugador.entrada.derecha = false; jugador.entrada.abajo = false; }
+function toqueEmpieza(e) {
+    if (!ES_MOVIL || !e.changedTouches || e.target !== canvas) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+        const [mx, my] = toqueAWorld(t.clientX, t.clientY);
+        const b = botonesActivos().find((q) => Math.hypot(mx - q.x, my - q.y) <= q.r + 6);
+        if (b) {
+            toques.set(t.identifier, { tipo: "btn", b });
+            if (b.hold) { if (carrera) carrera.agachar(true); else jugador.entrada.abajo = true; }
+            else b.accion();
+            continue;
+        }
+        if (dev.abierto && dev.tocar(mx, my)) { toques.set(t.identifier, { tipo: "dev" }); continue; }
+        if (!carrera && estado === "jugando" && !dev.abierto && Math.hypot(mx - JOY_X, my - JOY_Y) < RADIO_JOY * 1.35) {
+            toques.set(t.identifier, { tipo: "joy" });
+            joyDX = mx - JOY_X; joyDY = my - JOY_Y; joyAplicar();
+            continue;
+        }
+        jugador.mira.x = mx; jugador.mira.y = my;
+        if (carrera) { toques.set(t.identifier, { tipo: "mira", clic: true }); clicTactil(mx, my, true); continue; }   // tap = click canon del corredor
+        if (estado === "jugando" && !dev.abierto) { toques.set(t.identifier, { tipo: "mira", clic: false }); mousePresionado = true; jugador.disparar(); continue; }
+        toques.set(t.identifier, { tipo: "mira", clic: true });   // menus: click canon inmediato
+        clicTactil(mx, my, true);
+    }
+}
+function toqueMueve(e) {
+    if (!ES_MOVIL || !e.changedTouches || e.target !== canvas) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+        const q = toques.get(t.identifier);
+        if (!q) continue;
+        const [mx, my] = toqueAWorld(t.clientX, t.clientY);
+        if (q.tipo === "mira") { jugador.mira.x = mx; jugador.mira.y = my; }
+        else if (q.tipo === "joy") { joyDX = mx - JOY_X; joyDY = my - JOY_Y; joyAplicar(); }
+    }
+}
+function toqueTermina(e) {
+    if (!ES_MOVIL || !e.changedTouches || e.target !== canvas) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+        const q = toques.get(t.identifier);
+        if (!q) continue;
+        toques.delete(t.identifier);
+        if (q.tipo === "btn") { if (q.b.hold) { if (carrera) carrera.sold.agachado = false; else jugador.entrada.abajo = false; } continue; }
+        if (q.tipo === "joy") { joySoltar(); continue; }
+        if (q.tipo === "mira") { if (q.clic) clicTactil(jugador.mira.x, jugador.mira.y, false); else mousePresionado = false; }
+    }
+}
+function dibujarBotonTactil(ctx, b) {
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = b.id === "dev" ? "#0d2b16" : "#000";
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.85; ctx.strokeStyle = b.id === "dev" ? "#7dff9b" : "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.globalAlpha = 0.85; ctx.fillStyle = b.id === "dev" ? "#7dff9b" : "#fff";
+    ctx.font = "bold " + Math.max(9, Math.round(b.r * 0.46)) + "px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(b.label, b.x, b.y);
+    ctx.globalAlpha = 1; ctx.textBaseline = "alphabetic";
+}
+function dibujarControlesMovil(ctx) {
+    if (!ES_MOVIL || cine || cineFinal || creditos) return;
+    if (estado !== "jugando" && estado !== "pausa") return;
+    for (const b of botonesActivos()) dibujarBotonTactil(ctx, b);
+    if (estado === "jugando" && !dev.abierto) {                  // el joystick manda solo jugando y sin menu dev
+        ctx.globalAlpha = 0.28; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(JOY_X, JOY_Y, RADIO_JOY, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+        const dx = Math.max(-40, Math.min(40, joyDX)), dy = Math.max(-40, Math.min(40, joyDY));
+        ctx.globalAlpha = 0.5; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(JOY_X + dx, JOY_Y + dy, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+function dibujarControlesCarrera(ctx) {
+    if (!ES_MOVIL || !carrera) return;
+    for (const b of botonesActivos()) dibujarBotonTactil(ctx, b);
+}
+canvas.style.touchAction = "none";
+canvas.addEventListener("contextmenu", (e) => { if (ES_MOVIL) e.preventDefault(); });
+document.addEventListener("touchstart", toqueEmpieza, { passive: false });
+document.addEventListener("touchmove", toqueMueve, { passive: false });
+document.addEventListener("touchend", toqueTermina, { passive: false });
+document.addEventListener("touchcancel", toqueTermina, { passive: false });
+window.__setMovil = (v) => { ES_MOVIL = v; };
+
 // ---------- Actualizar ----------
 function actualizar() {
     if (!heli || estado !== "jugando") {                         // sin heli (o pausa/muerto/ganado): silencio
@@ -6682,7 +6879,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.13.0 CORREDOR SPRITE CLAUDE", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.14.0 MOVIL + DEV TACTIL", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -6696,7 +6893,7 @@ function panel(titulo, color, lineas) {
 
 function dibujar() {
     const ahora = performance.now();
-    if (carrera) { carrera.dibujar(ctx, ahora); return; }        // PASO 5: el corredor ocupa toda la pantalla
+    if (carrera) { carrera.dibujar(ctx, ahora); if (ES_MOVIL) dibujarControlesCarrera(ctx); return; }        // PASO 5: el corredor ocupa toda la pantalla + PASO 14: botones tactiles
     if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
@@ -6784,6 +6981,7 @@ function dibujar() {
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", [T("puntaje")(Math.floor(puntaje), oleada), T("reintento")]);   // el titulo es monumento: NUNCA se traduce ni se toca
     else if (estado === "ganado") panel(T("sobreviviste"), "#57e389", [T("puntajeSolo")(Math.floor(puntaje)), T("jugarDeNuevo")]);
     if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
+    if (ES_MOVIL) dibujarControlesMovil(ctx);                    // PASO 14: joystick y botones tactiles
     if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
 }
 
