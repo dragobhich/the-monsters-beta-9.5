@@ -1890,6 +1890,7 @@ class Carrera {
 }
 
 function iniciarCarrera() {                                               // la zona infinito (sello roto) arranca aqui
+    if (ES_MOVIL) pantallaCompletaSegura();                  // PASO 15: horizontal y sin barras (con el gesto del toque que la arranco)
     pararMusicaM1();
     try { heliSndBucle.pause(); } catch (e) {}
     try { heliSndLlegada.pause(); } catch (e) {}
@@ -6546,8 +6547,8 @@ const BOTONES_MOVIL = [
     { id: "bt", x: 876, y: 76, r: 22, label: "BT", accion: () => jugador.activarBulletTime() },
     { id: "gran", x: 828, y: 76, r: 22, label: "GRAN", accion: () => lanzarGranada() },
     { id: "aga", x: 780, y: 76, r: 22, label: "AGA", hold: true, accion: null },
-    { id: "salto", x: 912, y: 382, r: 40, label: "SALTO", accion: () => jugador.saltar() },
-    { id: "dash", x: 828, y: 346, r: 27, label: "DASH", accion: () => jugador.dash() },
+    { id: "salto", x: 912, y: 382, r: 48, label: "SALTO", accion: () => jugador.saltar() },
+    { id: "dash", x: 828, y: 346, r: 30, label: "DASH", accion: () => jugador.dash() },
 ];
 const BOTONES_CARRERA = [
     { id: "pausa", x: 972, y: 24, r: 18, label: "II", accion: () => { if (carrera && !carrera.muerte) carrera.pausa = !carrera.pausa; } },
@@ -6555,8 +6556,8 @@ const BOTONES_CARRERA = [
     { id: "bt", x: 924, y: 76, r: 22, label: "BT", accion: () => carrera.bulletTime() },
     { id: "gran", x: 876, y: 76, r: 22, label: "GRAN", accion: () => carrera.granada() },
     { id: "aga", x: 828, y: 76, r: 22, label: "AGA", hold: true, accion: null },
-    { id: "salto", x: 912, y: 382, r: 40, label: "SALTO", accion: () => carrera.saltar() },
-    { id: "dash", x: 828, y: 346, r: 27, label: "DASH", accion: () => carrera.dash() },
+    { id: "salto", x: 912, y: 382, r: 48, label: "SALTO", accion: () => carrera.saltar() },
+    { id: "dash", x: 828, y: 346, r: 30, label: "DASH", accion: () => carrera.dash() },
 ];
 function botonesActivos() {
     if (!ES_MOVIL) return [];
@@ -6601,7 +6602,7 @@ function toqueEmpieza(e) {
             continue;
         }
         jugador.mira.x = mx; jugador.mira.y = my;
-        if (carrera) { toques.set(t.identifier, { tipo: "mira", clic: true }); clicTactil(mx, my, true); continue; }   // tap = click canon del corredor
+        if (carrera) { toques.set(t.identifier, { tipo: "mira", clic: true, t0: performance.now(), y0: my, salto: false }); clicTactil(mx, my, true); continue; }   // tap = click canon del corredor (y candidato a salto)
         if (estado === "jugando" && !dev.abierto) { toques.set(t.identifier, { tipo: "mira", clic: false }); mousePresionado = true; jugador.disparar(); continue; }
         toques.set(t.identifier, { tipo: "mira", clic: true });   // menus: click canon inmediato
         clicTactil(mx, my, true);
@@ -6614,7 +6615,7 @@ function toqueMueve(e) {
         const q = toques.get(t.identifier);
         if (!q) continue;
         const [mx, my] = toqueAWorld(t.clientX, t.clientY);
-        if (q.tipo === "mira") { jugador.mira.x = mx; jugador.mira.y = my; }
+        if (q.tipo === "mira") { jugador.mira.x = mx; jugador.mira.y = my; if (carrera && q.y0 !== undefined && !q.salto && my < q.y0 - 30) { q.salto = true; carrera.saltar(); } }   // PASO 15: dedo hacia arriba = saltar (Zombie Tsunami)
         else if (q.tipo === "joy") { joyDX = mx - JOY_X; joyDY = my - JOY_Y; joyAplicar(); }
     }
 }
@@ -6627,7 +6628,8 @@ function toqueTermina(e) {
         toques.delete(t.identifier);
         if (q.tipo === "btn") { if (q.b.hold) { if (carrera) carrera.sold.agachado = false; else jugador.entrada.abajo = false; } continue; }
         if (q.tipo === "joy") { joySoltar(); continue; }
-        if (q.tipo === "mira") { if (q.clic) clicTactil(jugador.mira.x, jugador.mira.y, false); else mousePresionado = false; }
+        if (q.tipo === "mira") { if (q.clic) { if (carrera && q.t0 && !q.salto && performance.now() - q.t0 < 220) carrera.saltar();   // PASO 15: tap corto = hop (dispara Y salta, como el ZT)
+            clicTactil(jugador.mira.x, jugador.mira.y, false); } else mousePresionado = false; }
     }
 }
 function dibujarBotonTactil(ctx, b) {
@@ -6655,6 +6657,30 @@ function dibujarControlesMovil(ctx) {
 function dibujarControlesCarrera(ctx) {
     if (!ES_MOVIL || !carrera) return;
     for (const b of botonesActivos()) dibujarBotonTactil(ctx, b);
+}
+
+// PASO 15: horizontal y sin barras del sistema. Se pide al ENTRAR al corredor
+// (con gesto del usuario el navegador lo permite); si no pudo, el aviso de giro
+// le recuerda al telefono vertical que este juego es horizontal.
+function pantallaCompletaSegura() {
+    try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+            el.requestFullscreen().then(() => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {}); }).catch(() => {});
+        } else if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+    } catch (err) {}
+}
+function dibujarAvisoGiro(ctx, enCarrera) {
+    if (!ES_MOVIL || cine || cineFinal || creditos) return false;
+    if (!enCarrera && estado !== "jugando" && estado !== "pausa") return false;
+    if (!(window.innerWidth > 0 && window.innerHeight > 0 && window.innerWidth < window.innerHeight)) return false;   // ya esta horizontal (o sin dimensiones): nada que avisar
+    ctx.fillStyle = "rgba(0,0,0,0.86)"; ctx.fillRect(0, 0, ANCHO, ALTO);
+    ctx.fillStyle = "#ffd700"; ctx.textAlign = "center";
+    ctx.font = "bold 46px Arial"; ctx.fillText("\u21BB", ANCHO / 2, ALTO / 2 - 34);
+    ctx.font = "bold 22px Arial"; ctx.fillText("GIRA EL TELEFONO", ANCHO / 2, ALTO / 2 + 16);
+    ctx.font = "13px Arial"; ctx.fillStyle = "#bbb"; ctx.fillText("el juego es horizontal", ANCHO / 2, ALTO / 2 + 44);
+    ctx.textAlign = "left";
+    return true;
 }
 canvas.style.touchAction = "none";
 
@@ -6902,7 +6928,7 @@ function panel(titulo, color, lineas) {
 
 function dibujar() {
     const ahora = performance.now();
-    if (carrera) { carrera.dibujar(ctx, ahora); if (ES_MOVIL) dibujarControlesCarrera(ctx); return; }        // PASO 5: el corredor ocupa toda la pantalla + PASO 14: botones tactiles
+    if (carrera) { carrera.dibujar(ctx, ahora); if (ES_MOVIL) { dibujarControlesCarrera(ctx); dibujarAvisoGiro(ctx, true); } return; }        // PASO 5: el corredor ocupa toda la pantalla + PASO 14/15: botones tactiles + aviso de giro
     if (creditos) { creditos.dibujar(ctx, ahora); return; }      // el viaje de los creditos ocupa todo
     if (cine) {                                                  // durante la cinematica solo se ve la escena
         ctx.save(); efectos.aplicarSacudida(ctx); cine.dibujar(ctx, fondo, ahora); ctx.restore();
@@ -6991,6 +7017,7 @@ function dibujar() {
     else if (estado === "ganado") panel(T("sobreviviste"), "#57e389", [T("puntajeSolo")(Math.floor(puntaje)), T("jugarDeNuevo")]);
     if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
     if (ES_MOVIL) dibujarControlesMovil(ctx);                    // PASO 14: joystick y botones tactiles
+    if (ES_MOVIL && dibujarAvisoGiro(ctx, false)) return;        // PASO 15: vertical = aviso de giro tapa todo
     if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
 }
 
