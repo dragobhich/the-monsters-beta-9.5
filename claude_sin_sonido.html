@@ -6049,7 +6049,7 @@ class CinematicaFinal {
         ctx.save(); ctx.globalAlpha = e; ctx.textAlign = "center";
         ctx.fillStyle = "#e8f0ff"; ctx.font = "22px Arial"; ctx.fillText(T("uiSobreviviste50")(MAX_OLEADA), cx, 232);
         ctx.fillStyle = "#ffd700"; ctx.font = "bold 26px Arial"; ctx.fillText(T("puntosR")(Math.floor(puntaje), Math.floor(record)), cx, 282);
-        if (this.aceptaSalir() && Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(T("jugarDeNuevo"), cx, 360); }
+        if (this.aceptaSalir() && Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(ES_MOVIL ? tc("Toca para jugar de nuevo", "Tap to play again") : T("jugarDeNuevo"), cx, 360); }   // PASO 17b: en movil la orden es del dedo, no del teclado
         ctx.restore(); dibujarMira(ctx, jugador);
     }
 }
@@ -6389,7 +6389,7 @@ class CreditosFinales {
         ctx.fillStyle = "#e8f0ff"; ctx.font = "19px Arial"; ctx.fillText(T("credVenezuela"), ANCHO / 2, 225);
         ctx.fillStyle = "#9fb3c8"; ctx.font = "italic 17px Georgia"; ctx.fillText(T("credMuro"), ANCHO / 2, 258);   // la linea de Claude
         ctx.fillStyle = "#ff8aa8"; ctx.font = "24px Arial"; ctx.fillText("❤", ANCHO / 2, 296);
-        if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(T("credVolver"), ANCHO / 2, 350); }
+        if (Math.floor(ahora / 500) % 2 === 0) { ctx.fillStyle = "#fff"; ctx.font = "18px Arial"; ctx.fillText(ES_MOVIL ? tc("Toca la pantalla para volver a jugar", "Tap the screen to play again") : T("credVolver"), ANCHO / 2, 350); }   // PASO 17b: en movil la orden es del dedo, no del teclado
     }
 }
 
@@ -7678,9 +7678,12 @@ SKINS.push(["Caballero", 500, 0.5, 0, "Espada: clic para atacar (50 de daño)", 
 
 let acum = 0;
 function bucle() {
-    acum += dev.velocidad;                                   // velocidad del juego (menu dev): 0.5x salta frames, 2x/3x actualiza varias veces
-    while (acum >= 1) { actualizar(); acum -= 1; }
-    dibujar(); requestAnimationFrame(bucle);
+    try {                                                    // PASO 17b: un error NUNCA mata el rAF (si actualizar/dibujar lanzan, el juego se congelaba en la ultima imagen y el tap parecia muerto)
+        acum += dev.velocidad;                               // velocidad del juego (menu dev): 0.5x salta frames, 2x/3x actualiza varias veces
+        while (acum >= 1) { actualizar(); acum -= 1; }
+        dibujar();
+    } catch (err) { console.error("bucle:", err); }
+    requestAnimationFrame(bucle);
 }
 bucle();
 
