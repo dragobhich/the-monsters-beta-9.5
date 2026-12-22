@@ -6605,10 +6605,10 @@ function toqueEmpieza(e) {
     e.preventDefault();
     for (const t of e.changedTouches) {
         const [mx, my] = toqueAWorld(t.clientX, t.clientY);
+        if (creditos) { if (creditos.avanzar) creditos.avanzar(); continue; }   // PASO 17c: los creditos mandan PRIMERO (con la cinematica vieja stale, su rama se comia el tap)
         if (cineFinal) { if (cineFinal.aceptaSalir && cineFinal.aceptaSalir()) { cineFinal.listo = true; continue; }   // PASO 17: en la pantalla de VICTORIA TOTAL el tap vale tanto como el clic de PC (Clic o 'R')
             toques.set(t.identifier, { tipo: "cine" }); teclaArriba = true; continue; }   // PASO 16: mantener tocado = trepar la soga del heli
         if (cine) continue;                                    // PASO 16: las cinematicas no tienen botones invisibles
-        if (creditos) { if (creditos.avanzar) creditos.avanzar(); continue; }   // PASO 17: tap en los creditos = acelerar / jugar de nuevo (igual que el clic de PC)
         const b = botonesActivos().find((q) => Math.hypot(mx - q.x, my - q.y) <= q.r + 6);
         if (b) {
             toques.set(t.identifier, { tipo: "btn", b });
@@ -6741,7 +6741,7 @@ function actualizar() {
     if (estado !== "jugando") return;
     if (creditos) { creditos.actualizar(performance.now()); if (creditos.terminada) { creditos.limpiar(); creditos = null; reiniciar(); } return; }   // los creditos mandan; al salir, de vuelta a la oleada 1
     if (cine) { cine.actualizar(); if (cine.terminada) finCinematica(); return; }
-    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); desbloquearInfinito(); creditos = new CreditosFinales(); } }   // la extraccion manda; al ganar se rompe el sello de la zona infinito (siempre, sin importar como) y arrancan los creditos
+    if (cineFinal) { cineFinal.actualizar(performance.now()); if (cineFinal.terminada) { cineFinal.limpiar(); cineFinal = null; desbloquearInfinito(); creditos = new CreditosFinales(); } }   // la extraccion manda; al ganar se rompe el sello de la zona infinito (siempre, sin importar como), se entierra la cinematica (PASO 17c: si no, su cadaver robaba los taps de los creditos) y arrancan los creditos
     const ahora = performance.now(), j = jugador;
     if (dev.municionInf) { j.municion.pistola = 10; j.municion.escopeta = 10; j.municion.m4 = 30; j.cargadores = 9; }
     j.actualizar();
