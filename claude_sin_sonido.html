@@ -671,11 +671,18 @@ function filaManual(px, y, partes, tam) {                      // linea mixta de
         else { ctx.fillStyle = "#3a2c18"; ctx.font = (tam || 15) + "px Georgia"; ctx.textAlign = "left"; ctx.fillText(txt, x, y - 1); x += ctx.measureText(txt).width + 10; }
     }
 }
-function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVERTE: las teclas REALES de la configuracion
+function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVERTE: las teclas REALES de la configuracion (o el dedo, PASO 16)
+    if (ES_MOVIL) {
+        filaManual(px, py + 74, [["t", tc("Joystick (abajo a la izquierda): moverte", "Joystick (bottom left): move")]], 14);
+        filaManual(px, py + 102, [["t", tc("Desliza ARRIBA en el joystick: saltar", "Flick the joystick UP: jump")]], 14);
+        filaManual(px, py + 130, [["t", tc("Desliza ABAJO en el joystick: agacharte", "Flick it DOWN: crouch")]], 14);
+        filaManual(px, py + 158, [["t", tc("Boton DASH: embestida - boton II: pausa", "DASH button: dash - II button: pause")]], 14);
+    } else {
     filaManual(px, py + 74, [["k", teclaBonita(CFG.teclas.izq)], ["k", teclaBonita(CFG.teclas.der)], ["t", T("m1l1")]]);
     filaManual(px, py + 102, [["k", teclaBonita(CFG.teclas.saltar)], ["t", T("m1l2")], ["k", T("espacio")]]);
     filaManual(px, py + 130, [["k", teclaBonita(CFG.teclas.abajo)], ["t", T("m1l3")]]);
     filaManual(px, py + 158, [["k", teclaBonita(CFG.teclas.dash)], ["t", T("m1l4")]]);
+    }
     ctx.fillStyle = "#8a6a3a"; ctx.font = "bold italic 13px Georgia"; ctx.textAlign = "center";
     ctx.fillText(T("manualFotos"), px + pw / 2, py + 186);
     const fy = py + 196, fh = 100;
@@ -684,13 +691,22 @@ function paginaManual1(px, py, pw) {                           // C\u00d3MO MOVE
     fotoManual(ctx, "agachar", px + 332, fy, 148, fh, T("fotoAgachar"));
     fotoManual(ctx, "dash", px + 492, fy, 144, fh, T("fotoDash"));
 }
-function paginaManual2(px, py, pw) {                           // C\u00d3MO PELEAR: disparo, granadas y un zombi de verdad
+function paginaManual2(px, py, pw) {                           // C\u00d3MO PELEAR: disparo, granadas y un zombi de verdad (o el dedo, PASO 16)
+    if (ES_MOVIL) {
+        filaManual(px, py + 72, [["t", tc("Toca la pantalla: apuntar y disparar", "Tap the screen: aim and shoot")]], 14);
+        filaManual(px, py + 97, [["t", tc("REC: recargar - BT: Bullet Time", "REC: reload - BT: Bullet Time")]], 14);
+        filaManual(px, py + 122, [["t", tc("GRAN: granada - ARMA: cambiar arma", "GRAN: grenade - ARMA: switch weapon")]], 14);
+        filaManual(px, py + 147, [["t", tc("Q: habilidad de tu skin (si tiene)", "Q: your skin's ability (if it has one)")]], 14);
+        filaManual(px, py + 172, [["t", tc("Corredor: tap corto = saltar y disparar, mantener = solo disparar", "Run: short tap = jump and shoot, hold = shoot only")]], 13);
+        filaManual(px, py + 197, [["t", tc("DEV (verde): el menu de trampas, todo tocable", "DEV (green): the cheat menu, all tappable")]], 13);
+    } else {
     filaManual(px, py + 72, [["t", T("m2l1a")], ["k", T("clicK")], ["t", T("m2l1b")]], 14);
     filaManual(px, py + 97, [["k", teclaBonita(CFG.teclas.recargar)], ["t", T("m2l2")]], 14);
     filaManual(px, py + 122, [["k", "1"], ["k", "2"], ["k", "3"], ["t", T("m2l3")]], 14);
     filaManual(px, py + 147, [["k", teclaBonita(CFG.teclas.granada)], ["t", T("m2l4")]], 14);
     filaManual(px, py + 172, [["k", teclaBonita(CFG.teclas.bullet)], ["t", T("m2l5")]], 14);
     filaManual(px, py + 197, [["t", T("m2l6a")], ["k", teclaBonita(CFG.teclas.dash)], ["t", T("m2l6b")]], 14);
+    }
     const fy = py + 212, fh = 92;
     fotoManual(ctx, "disparo", px + 12, fy, 190, fh, T("fotoDisparo"));
     fotoManual(ctx, "granada", px + 212, fy, 190, fh, T("fotoGranada"));
@@ -6547,6 +6563,7 @@ const BOTONES_MOVIL = [
     { id: "bt", x: 876, y: 76, r: 22, label: "BT", accion: () => jugador.activarBulletTime() },
     { id: "gran", x: 828, y: 76, r: 22, label: "GRAN", accion: () => lanzarGranada() },
     { id: "aga", x: 780, y: 76, r: 22, label: "AGA", hold: true, accion: null },
+    { id: "q", x: 732, y: 76, r: 22, label: "Q", accion: () => usarQ() },   // PASO 16: la habilidad de la skin, que en PC vive en la tecla Q
     { id: "salto", x: 912, y: 382, r: 48, label: "SALTO", accion: () => jugador.saltar() },
     { id: "dash", x: 828, y: 346, r: 30, label: "DASH", accion: () => jugador.dash() },
 ];
@@ -6588,6 +6605,8 @@ function toqueEmpieza(e) {
     e.preventDefault();
     for (const t of e.changedTouches) {
         const [mx, my] = toqueAWorld(t.clientX, t.clientY);
+        if (cineFinal) { toques.set(t.identifier, { tipo: "cine" }); teclaArriba = true; continue; }   // PASO 16: mantener tocado = trepar la soga del heli
+        if (cine || creditos) continue;                        // PASO 16: las cinematicas no tienen botones invisibles
         const b = botonesActivos().find((q) => Math.hypot(mx - q.x, my - q.y) <= q.r + 6);
         if (b) {
             toques.set(t.identifier, { tipo: "btn", b });
@@ -6626,6 +6645,7 @@ function toqueTermina(e) {
         const q = toques.get(t.identifier);
         if (!q) continue;
         toques.delete(t.identifier);
+        if (q.tipo === "cine") { teclaArriba = false; continue; }   // PASO 16: soltar = dejar de trepar
         if (q.tipo === "btn") { if (q.b.hold) { if (carrera) carrera.sold.agachado = false; else jugador.entrada.abajo = false; } continue; }
         if (q.tipo === "joy") { joySoltar(); continue; }
         if (q.tipo === "mira") { if (q.clic) { if (carrera && q.t0 && !q.salto && performance.now() - q.t0 < 220) carrera.saltar();   // PASO 15: tap corto = hop (dispara Y salta, como el ZT)
@@ -6698,6 +6718,13 @@ document.addEventListener("touchmove", toqueMueve, { passive: false });
 document.addEventListener("touchend", toqueTermina, { passive: false });
 document.addEventListener("touchcancel", toqueTermina, { passive: false });
 window.__setMovil = (v) => { ES_MOVIL = v; };
+
+function dibujarBotonTrepar(ctx) {                             // PASO 16: la soga del heli se trepa MANTENIENDO el dedo
+    if (!cineFinal || cineFinal.oculto) return;                 // ya en la cabina: no hace falta
+    dibujarBotonTactil(ctx, { id: "trepar", x: 912, y: 382, r: 48, label: "\u25B2" });
+    ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+    ctx.fillText("MANTEN PARA TREPAR", 912, 443); ctx.textAlign = "left";
+}
 
 // ---------- Actualizar ----------
 function actualizar() {
@@ -7015,7 +7042,7 @@ function dibujar() {
     else if (estado === "pausa") dibujarPausa();
     else if (estado === "muerto") panel("HAS SIDO DEVORADO", "#ff4d4d", [T("puntaje")(Math.floor(puntaje), oleada), T("reintento")]);   // el titulo es monumento: NUNCA se traduce ni se toca
     else if (estado === "ganado") panel(T("sobreviviste"), "#57e389", [T("puntajeSolo")(Math.floor(puntaje)), T("jugarDeNuevo")]);
-    if (cineFinal) cineFinal.dibujarEncima(ctx, ahora);          // barras de cine, burbuja con blips, interfaz y VICTORIA TOTAL
+    if (cineFinal) { cineFinal.dibujarEncima(ctx, ahora); if (ES_MOVIL) dibujarBotonTrepar(ctx); }   // barras de cine, burbuja, interfaz + PASO 16: boton de trepar
     if (ES_MOVIL) dibujarControlesMovil(ctx);                    // PASO 14: joystick y botones tactiles
     if (ES_MOVIL && dibujarAvisoGiro(ctx, false)) return;        // PASO 15: vertical = aviso de giro tapa todo
     if (!cineFinal) dev.dibujar(ctx);                            // el menu dev no estorba la extraccion
@@ -7217,10 +7244,9 @@ function golpear(filtro, dano) {
 })();
 
 // ---------- Tecla Q y Shift ----------
-document.addEventListener("keydown", (e) => {
-    if (e.key === "Shift") shiftAbajo = true;
+function usarQ() {                                             // PASO 16: extraida del keydown para que el boton Q movil use lo mismo
     const j = jugador;
-    if (e.key.toLowerCase() !== "q" || !SK.q || estado !== "jugando" || cine || cineFinal || j.cdQ > 0 || j.congelado > 0) return;
+    if (!SK.q || estado !== "jugando" || cine || cineFinal || j.cdQ > 0 || j.congelado > 0) return;
     const d = j.mirandoDerecha ? 1 : -1, espada = SK.q === "espada";
     const cerca = (z) => (z.cx - j.centroX) * d > -10 && Math.abs(z.cx - j.centroX) < 85 && z.y + z.alto > j.y;
     j.cdQ = 45;
@@ -7228,6 +7254,10 @@ document.addEventListener("keydown", (e) => {
     if (espada) fuegos.push({ x: j.centroX + d * 50, ancho: 10, t: 90, tick: 0 });
     else for (const z of enemigos) if (cerca(z) && !z.esJefe) z.x += d * 90;
     golpear(cerca, espada ? 80 : 45);
+}
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Shift") shiftAbajo = true;
+    if (e.key.toLowerCase() === "q") usarQ();
 });
 document.addEventListener("keyup", (e) => { if (e.key === "Shift") shiftAbajo = false; });
 window.addEventListener("blur", () => { shiftAbajo = false; });
