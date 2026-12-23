@@ -4045,23 +4045,36 @@ class NinoPoseido extends Enemigo {
     constructor(x, oleada) {
         const e = escalaOleada(oleada);
         super("nino", x, 26, 34, 55 * e, 3.4 * e, 8 * e);
-        this.vy = 0; this.anim = Math.random() * 10; this.proxSalto = performance.now() + 500 + Math.random() * 1000; this.ataqueInicio = -9999;
+        this.vy = 0; this.anim = Math.random() * 10; this.proxSalto = performance.now() + 500 + Math.random() * 1000; this.ataqueInicio = -9999; this.ataqueGolpeo = false; this.proxAtaque = 0;
     }
     alMorir(ef) { ef.ninoMuerte(this.cx, SUELO_Y, this.mirando); sonarNino(600, 1); }
-    contacto(j, ahora) {
-        if (this.toca(j) && ahora - this.ultimoGolpe > 450 && j.recibirDano(this.dano)) {
-            this.ultimoGolpe = ahora; this.ataqueInicio = ahora;
-        }
+    cerca(j) {
+        return Math.abs(j.centroX - this.cx) < 80 && j.y < this.y + this.alto && j.y + j.alto > this.y;
     }
     actualizar(c) {
         const j = c.jugador, f = c.f, suelo = SUELO_Y - this.alto, enAire = this.y < suelo - 0.5;
-        if (!this.grito) { this.grito = true; sonarNino(1500, 0.6); }   // llanto de entrada (con freno: no coro de guarderia)
-        this.mirar(j); this.seguir(j, f);
-        if (!enAire && c.ahora > this.proxSalto) { this.vy = -8.5; this.proxSalto = c.ahora + 900 + Math.random() * 1400; }   // brinca hacia ti
-        if (enAire) this.x += this.mirando * this.vel * 0.8 * f;
+        if (!this.grito) { this.grito = true; sonarNino(1500, 0.6); }
+        if (this.ataqueInicio >= 0) {
+            const elapsed = c.ahora - this.ataqueInicio;
+            if (elapsed >= 220 && !this.ataqueGolpeo) {
+                this.ataqueGolpeo = true;
+                if (this.cerca(j) && j.recibirDano(this.dano)) this.ultimoGolpe = c.ahora;
+            }
+            if (elapsed >= 450) {
+                this.ataqueInicio = -9999; this.proxAtaque = c.ahora + 600;
+            }
+        } else {
+            this.mirar(j);
+            if (!enAire && this.cerca(j) && c.ahora > this.proxAtaque) {
+                this.ataqueInicio = c.ahora; this.ataqueGolpeo = false;
+            } else {
+                this.seguir(j, f);
+                if (!enAire && c.ahora > this.proxSalto) { this.vy = -8.5; this.proxSalto = c.ahora + 900 + Math.random() * 1400; }
+                if (enAire) this.x += this.mirando * this.vel * 0.8 * f;
+            }
+        }
         this.vy += 0.5 * f; this.y += this.vy * f;
         if (this.y >= suelo) { this.y = suelo; this.vy = 0; }
-        this.contacto(j, c.ahora);
     }
     dibujar(ctx) {
         this.sombra(ctx, 14, 4);
@@ -6977,7 +6990,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.20.0 FIRE DEMON INVOCACION", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.21.0 NINO ATAQUE", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
