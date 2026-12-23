@@ -4724,21 +4724,66 @@ class BolaFuego {
 }
 
 // Decide que enemigo sale. 'restantes' = cuantos faltan por salir (1 = el ultimo de la oleada)
+const PROB_Apariciones = {
+    rosa: { primera: 6, base: 0.05, paso: 0.01, max: 0.20 },
+    corredor: { primera: 8, base: 0.05, paso: 0.01, max: 0.20 },
+    musculoso: { primera: 15, base: 0.03, paso: 0.005, max: 0.15 },
+    nino: { primera: 21, base: 0.22, paso: 0.02, max: 0.40 },
+    abuelo: { primera: 21, base: 0.14, paso: 0.015, max: 0.30 },
+    diederzeit: { primera: 30, base: 0.02, paso: 0.005, max: 0.10 },
+    firedemon: { primera: 31, base: 0.15, paso: 0.0125, max: 0.40 },
+};
+const FACTORIAS_MONSTRUOS = {
+    rosa: (x, o) => new JefeRosa(x, o),
+    corredor: (x, o) => new Zombi(x, o, true),
+    musculoso: (x, o) => new JefeMusculoso(x, o),
+    nino: (x, o) => new NinoPoseido(x, o),
+    abuelo: (x, o) => new Abuelo(x, o),
+    diederzeit: (x, o) => new Diederzeit(x, o),
+    firedemon: (x, o) => new FireDemon(x, o),
+};
+function registrarAparicion(tipo, ronda, z) {
+    ultimaAparicion[tipo] = ronda;
+    return z;
+}
+function probabilidadAparicion(tipo, ronda) {
+    const cfg = PROB_Apariciones[tipo];
+    if (ronda < cfg.primera) return 0;
+    const ultima = ultimaAparicion[tipo] ?? cfg.primera - 1;
+    const desde = Math.max(0, ronda - ultima);
+    return Math.min(cfg.max, cfg.base + desde * cfg.paso);
+}
+function elegirMonstruoProbable(ronda) {
+    const opciones = [];
+    let total = 0;
+    for (const tipo of Object.keys(PROB_Apariciones)) {
+        const p = probabilidadAparicion(tipo, ronda);
+        if (p > 0) { opciones.push([tipo, p]); total += p; }
+    }
+    if (!opciones.length) return null;
+    const factor = total > 0.90 ? 0.90 / total : 1;
+    const r = Math.random();
+    let acumulado = 0;
+    for (const [tipo, p] of opciones) {
+        acumulado += p * factor;
+        if (r < acumulado) return tipo;
+    }
+    return null;
+}
+
 function crearEnemigo(oleada, restantes, izquierda) {
     const x = izquierda ? -70 : ANCHO + 70;
-    if (oleada === 6 && restantes === 1) return new JefeRosa(x, oleada);
-    if (oleada === 10) return new JefeRosa(x, oleada);
-    if (oleada === 30 && restantes === 1) return new Diederzeit(x, oleada);
-    if (oleada > 10 && restantes === 1) return oleada % 5 === 0 ? new JefeMusculoso(x, oleada) : new JefeRosa(x, oleada);
-    if (oleada > 30) {                                      // Mundo 4: Fire Demons + zombis (el Nino y el Abuelo se quedan en el parque)
-        if (Math.random() < Math.min(0.40, 0.15 + (oleada - 31) * 0.0125)) return new FireDemon(x, oleada);   // 15% en la 31 -> ~39% en la 50
-    } else if (oleada > 20) {                               // Mundo 3: tambien salen ninos poseidos y abuelitos mutantes
-        const r = Math.random();
-        if (r < 0.22) return new NinoPoseido(x, oleada);
-        if (r < 0.36) return new Abuelo(x, oleada);
+    if (oleada === 6 && restantes === 1) return registrarAparicion("rosa", oleada, new JefeRosa(x, oleada));
+    if (oleada === 10) return registrarAparicion("rosa", oleada, new JefeRosa(x, oleada));
+    if (oleada === 30 && restantes === 1) return registrarAparicion("diederzeit", oleada, new Diederzeit(x, oleada));
+    if (oleada > 10 && restantes === 1) {
+        if (oleada % 5 === 0) return registrarAparicion("musculoso", oleada, new JefeMusculoso(x, oleada));
+        return registrarAparicion("rosa", oleada, new JefeRosa(x, oleada));
     }
-    const z = new Zombi(x, oleada, oleada >= 8 && Math.random() < 0.15);
-    if (!zombiPortador && Math.random() < 0.002) rugirPortador(z);   // el portador: 0.1% x 2 variantes
+    const tipo = elegirMonstruoProbable(oleada);
+    if (tipo) return registrarAparicion(tipo, oleada, FACTORIAS_MONSTRUOS[tipo](x, oleada));
+    const z = new Zombi(x, oleada);
+    if (!zombiPortador && Math.random() < 0.002) rugirPortador(z);
     return z;
 }
 
@@ -5382,6 +5427,7 @@ const jugador = new Jugador(efectos, balas);
 const fondo = new Fondo();
 const ambiente = new Ambiente();
 let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [];
+let ultimaAparicion = {};
 let molotovsUsadas = 0, parqueQuemado = false;
 let cineFinal = null;                          // cinematica de extraccion al superar la oleada 50
 let creditos = null;                           // creditos finales (el viaje de vuelta a casa)
@@ -5417,7 +5463,7 @@ function reiniciar() {
     balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
     cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; zombiPortador = null;
-    oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
+    ultimaAparicion = {}; oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
     mousePresionado = false; estado = "jugando"; cine = null;
     arrancarMusicaM1();
     iniciarOleada();
@@ -5505,7 +5551,9 @@ function invocar(tipo) {                                     // el enemigo apare
     const x = jugador.x < ANCHO / 2 ? ANCHO + 70 : -70;
     const crear = { zombie: () => new Zombi(x, oleada), corredor: () => new Zombi(x, oleada, true), rosa: () => new JefeRosa(x, oleada),
         musculoso: () => new JefeMusculoso(x, oleada), diederzeit: () => new Diederzeit(x, oleada), nino: () => new NinoPoseido(x, oleada), abuelo: () => new Abuelo(x, oleada), firedemon: () => new FireDemon(x, oleada) };
-    enemigos.push(crear[tipo]());
+    const z = crear[tipo]();
+    if (tipo !== "zombie") registrarAparicion(tipo, oleada, z);
+    enemigos.push(z);
 }
 function matarTodos() { enemigos = []; porAparecer = 0; }    // en la oleada 20 esto dispara la cinematica
 function activarHelicoptero() {                              // oleada 45: llega el apoyo aereo desde la izquierda
@@ -6990,7 +7038,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.21.0 NINO ATAQUE", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.22.0 PROB MONSTRUOS", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
