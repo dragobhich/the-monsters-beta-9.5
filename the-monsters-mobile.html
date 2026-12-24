@@ -4725,13 +4725,14 @@ class BolaFuego {
 
 // Decide que enemigo sale. 'restantes' = cuantos faltan por salir (1 = el ultimo de la oleada)
 const PROB_Apariciones = {
-    rosa: { primera: 6, prob: 0.005 },
-    corredor: { primera: 8, prob: 0.01 },
-    musculoso: { primera: 15, prob: 0.003 },
-    nino: { primera: 21, prob: 0.02 },
-    abuelo: { primera: 21, prob: 0.015 },
-    diederzeit: { primera: 30, prob: 0.002 },
-    firedemon: { primera: 31, prob: 0.01 },
+    rosa: { primera: 6, prob: 0.005, mundos: [1, 4] },
+    corredor: { primera: 8, prob: 0.0125, mundos: [1, 2, 4] },
+    musculoso: { primera: 15, prob: 0.003, mundos: [2] },
+    nino: { primera: 21, prob: 0.02, mundos: [3] },
+    abuelo: { primera: 21, prob: 0.015, mundos: [3] },
+    diederzeit: { primera: 25, prob: 0.002, mundos: [3, 4] },
+    firedemon: { primera: 31, prob: 0.01, mundos: [4] },
+    zombie: { primera: 1, prob: 0.5, mundos: [1, 2, 3, 4] },
 };
 const FACTORIAS_MONSTRUOS = {
     rosa: (x, o) => new JefeRosa(x, o),
@@ -4741,10 +4742,26 @@ const FACTORIAS_MONSTRUOS = {
     abuelo: (x, o) => new Abuelo(x, o),
     diederzeit: (x, o) => new Diederzeit(x, o),
     firedemon: (x, o) => new FireDemon(x, o),
+    zombie: (x, o) => {
+        const z = new Zombi(x, o);
+        if (!zombiPortador && Math.random() < 0.002) rugirPortador(z);
+        return z;
+    },
 };
+const MULTIPLICADOR_DIFICULTAD = { facil: 1, normal: 2, dificil: 3, extremo: 4.5 };
+function mundoDeRonda(ronda) {
+    if (ronda <= 10) return 1;
+    if (ronda <= 20) return 2;
+    if (ronda <= 30) return 3;
+    return 4;
+}
 function probabilidadAparicion(tipo, ronda) {
     const cfg = PROB_Apariciones[tipo];
-    return ronda < cfg.primera ? 0 : cfg.prob;
+    if (ronda < cfg.primera) return 0;
+    if (tipo === "diederzeit") return Math.min(1, cfg.prob * (ronda <= 40 ? 2 : 0.5));
+    const enSuMundo = cfg.mundos.includes(mundoDeRonda(ronda));
+    const multiplicador = enSuMundo ? (modoJuego === "historia" ? MULTIPLICADOR_DIFICULTAD[dificultad] : 2) : 1;
+    return Math.min(1, cfg.prob * multiplicador);
 }
 function elegirMonstruoProbable(ronda) {
     const opciones = Object.keys(PROB_Apariciones)
@@ -4771,9 +4788,7 @@ function crearEnemigo(oleada, restantes, izquierda) {
     }
     const tipo = elegirMonstruoProbable(oleada);
     if (tipo) return FACTORIAS_MONSTRUOS[tipo](x, oleada);
-    const z = new Zombi(x, oleada);
-    if (!zombiPortador && Math.random() < 0.002) rugirPortador(z);
-    return z;
+    return null;
 }
 
 // ==================== Helicoptero.js ====================
@@ -6841,7 +6856,8 @@ function actualizar() {
         }
     } else if (porAparecer > 0) {
         if (ahora - ultimoSpawn > intervalo()) {
-            enemigos.push(crearEnemigo(oleada, porAparecer, oleada === 10 ? porAparecer % 2 === 0 : Math.random() < 0.5));
+            const z = crearEnemigo(oleada, porAparecer, oleada === 10 ? porAparecer % 2 === 0 : Math.random() < 0.5);
+            if (z) enemigos.push(z);
             porAparecer--; ultimoSpawn = ahora;
         }
     } else if (enemigos.length === 0) { if (oleada === 20) { iniciarCinematica(); return; }
@@ -7024,7 +7040,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.24.0 PROB FIJA", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.25.0 MUNDOS X2", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
