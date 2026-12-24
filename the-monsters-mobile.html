@@ -4742,6 +4742,13 @@ const FACTORIAS_MONSTRUOS = {
     diederzeit: (x, o) => new Diederzeit(x, o),
     firedemon: (x, o) => new FireDemon(x, o),
 };
+function reiniciarApariciones(ronda) {
+    ultimaAparicion = {};
+    for (const tipo of Object.keys(PROB_Apariciones)) {
+        const cfg = PROB_Apariciones[tipo];
+        ultimaAparicion[tipo] = ronda >= cfg.primera ? ronda : cfg.primera - 1;
+    }
+}
 function registrarAparicion(tipo, ronda, z) {
     ultimaAparicion[tipo] = ronda;
     return z;
@@ -4749,7 +4756,7 @@ function registrarAparicion(tipo, ronda, z) {
 function probabilidadAparicion(tipo, ronda) {
     const cfg = PROB_Apariciones[tipo];
     if (ronda < cfg.primera) return 0;
-    const ultima = ultimaAparicion[tipo] ?? cfg.primera - 1;
+    const ultima = ultimaAparicion[tipo] ?? ronda;
     const desde = Math.max(0, ronda - ultima);
     return Math.min(cfg.max, cfg.base + desde * cfg.paso);
 }
@@ -5463,7 +5470,7 @@ function reiniciar() {
     balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = [];
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
     cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; zombiPortador = null;
-    ultimaAparicion = {}; oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
+    reiniciarApariciones(OLEADA_INICIAL); oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
     mousePresionado = false; estado = "jugando"; cine = null;
     arrancarMusicaM1();
     iniciarOleada();
@@ -5534,6 +5541,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
+    reiniciarApariciones(oleada);
     cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
@@ -7038,7 +7046,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.22.0 PROB MONSTRUOS", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.23.0 FIX PROB", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
