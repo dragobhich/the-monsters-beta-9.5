@@ -2277,18 +2277,20 @@ const BT = JUGADOR.bulletTime;
 //   Mundo 1: 1 = Escopeta (si la tienes) | 2 = Pistola/9mm
 //   Mundo 2: 1 = M4 (o Escopeta si no hay M4) | 2 = Escopeta si tienes M4, si no Pistola | 3 = Pistola
 function armaDeTecla(j, tecla, mundo2) {
-    if (tecla === 3) return j.armaSecundaria;
-    if (!mundo2) return tecla === 1 ? (j.tieneEscopeta ? "escopeta" : null) : tecla === 2 ? j.armaSecundaria : null;
-    if (tecla === 1) return j.tieneM4 ? "m4" : j.tieneEscopeta ? "escopeta" : null;
-    if (tecla === 2) return j.tieneM4 ? (j.tieneEscopeta ? "escopeta" : null) : j.armaSecundaria;
+    if (j.armesCat && j.armesCat[tecla - 1]) return j.armesCat[tecla - 1];
+    if (tecla === 1) return j.tieneM4 ? "m4" : null;
+    if (tecla === 2) return j.tieneEscopeta ? "escopeta" : null;
+    if (tecla === 3) return j.armaSecundaria || "pistola";
     return null;
 }
 
 // Arma "que iria" en cada caja aunque todavia no la tengas (para dibujarla apagada)
 function armaNominal(j, tecla, mundo2) {
-    if (tecla === 1) return mundo2 ? "m4" : "escopeta";
-    if (tecla === 2) return mundo2 && j.tieneM4 ? "escopeta" : j.armaSecundaria;
-    return mundo2 ? j.armaSecundaria : null;
+    if (j.armesCat && j.armesCat[tecla - 1]) return j.armesCat[tecla - 1];
+    if (tecla === 1) return "m4";
+    if (tecla === 2) return "escopeta";
+    if (tecla === 3) return j.armaSecundaria || "pistola";
+    return null;
 }
 
 // Las 3 cajas del HUD. Usa la MISMA logica que las teclas; si un arma ya aparece en una caja anterior, la repetida queda vacia.
@@ -2408,8 +2410,8 @@ class Jugador {
     // Para cuando recojas armas (drops) o cambie la oleada
     darArma(nombre) {
         this.recargando = false; this.armaRecargando = null;
-        if (nombre === "m4") { this.tieneM4 = true; this.arma = "m4"; this.municion.m4 = 30; }
-        else if (nombre === "escopeta") { this.tieneEscopeta = true; this.arma = "escopeta"; this.municion.escopeta = MUNICION.escopeta.cargador; }
+        if (nombre === "m4") { this.tieneM4 = true; this.municion.m4 = 30; if (!this.armesCat?.[0]) this.arma = "m4"; }
+        else if (nombre === "escopeta") { this.tieneEscopeta = true; this.municion.escopeta = MUNICION.escopeta.cargador; if (!this.armesCat?.[1]) this.arma = "escopeta"; }
         else if (nombre === "9mm") { this.armaSecundaria = "9mm"; if (this.arma === "pistola") this.arma = "9mm"; }
     }
 
@@ -5422,7 +5424,7 @@ let zonasVeneno = [];  // charcos de veneno de los Fire Demons (Mundo 4)
 const jugador = new Jugador(efectos, balas);
 const fondo = new Fondo();
 const ambiente = new Ambiente();
-let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [];
+let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [], explosivosLanzados = [];
 let molotovsUsadas = 0, parqueQuemado = false;
 let cineFinal = null;                          // cinematica de extraccion al superar la oleada 50
 let creditos = null;                           // creditos finales (el viaje de vuelta a casa)
@@ -5505,7 +5507,26 @@ function impacto(z, b) {
     if (z.hp <= 0) matar(z);
 }
 
+function lanzarExplosivoCatalogo(indice) {
+    if (jugador.congelado > 0 || SK.sinG || SK.caballero) return;
+    const id = explosivosCat[indice];
+    if (id === undefined || jugador.granadas <= 0) return;
+    jugador.granadas--;
+    const x = jugador.centroX, y = jugador.y + jugador.alto / 2, a = Math.atan2(jugador.mira.y - y, jugador.mira.x - x);
+    explosivosLanzados.push({ id, x, y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12 - 5, t: 90, rot: 0 });
+}
+function explosionarCatalogo(e, w) {
+    const radio = (w[2] || 120) / 2, dano = w[3] || 0;
+    sonarExplosion(); efectos.sacudir(2); efectos.luz(e.x, e.y, radio * 2, "255,140,60", 0.06); efectos.particula(e.x, e.y, w[6], 24);
+    for (const z of [...enemigos]) {
+        if (Math.hypot(z.cx - e.x, z.y + z.alto / 2 - e.y) < radio * (SK.radio ?? 1) && dano > 0) {
+            z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
+        }
+    }
+    if (w[4] === "Charco de fuego 4 s" || w[4] === "Fuego intenso 6 s") fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0 });
+}
 function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
+    if (explosivosCat.length) return lanzarExplosivoCatalogo(0);
     if (jugador.congelado > 0) return;
     const molotov = jugador.molotovs > 0;
     if (!molotov && jugador.granadas <= 0) return;
@@ -6557,6 +6578,7 @@ document.addEventListener("keydown", (e) => {
     if (k === CFG.teclas.dash) jugador.dash();
     if (k === CFG.teclas.bullet) jugador.activarBulletTime();
     if (k === CFG.teclas.granada) lanzarGranada();
+    if (k === "g") lanzarExplosivoCatalogo(1);
     if (k === "1" || k === "2" || k === "3") jugador.cambiarArma(Number(k), oleada > 10);
 });
 document.addEventListener("keyup", (e) => {
@@ -6650,6 +6672,7 @@ const BOTONES_MOVIL = [
     { id: "rec", x: 924, y: 76, r: 22, label: "REC", accion: () => jugador.recargar() },
     { id: "bt", x: 876, y: 76, r: 22, label: "BT", accion: () => jugador.activarBulletTime() },
     { id: "gran", x: 828, y: 76, r: 22, label: "GRAN", accion: () => lanzarGranada() },
+    { id: "gran2", x: 684, y: 76, r: 22, label: "G", accion: () => lanzarExplosivoCatalogo(1) },
     { id: "aga", x: 780, y: 76, r: 22, label: "AGA", hold: true, accion: null },
     { id: "q", x: 732, y: 76, r: 22, label: "Q", accion: () => usarQ() },   // PASO 16: la habilidad de la skin, que en PC vive en la tecla Q
     { id: "salto", x: 912, y: 382, r: 48, label: "SALTO", accion: () => jugador.saltar() },
@@ -6894,6 +6917,16 @@ function actualizar() {
         }
     }
 
+    for (let i = explosivosLanzados.length - 1; i >= 0; i--) {
+        const e = explosivosLanzados[i], w = EXPLO_CAT[e.id];
+        e.x += e.vx * f; e.y += e.vy * f; e.vy += 0.5 * f; e.rot += 0.3 * f; e.t -= f;
+        const choca = enemigos.some((z) => e.x > z.x && e.x < z.x + z.ancho && e.y > z.y && e.y < z.y + z.alto);
+        const suelo = e.y >= SUELO_Y - 8;
+        if (choca || e.t <= 0 || e.x < -30 || e.x > ANCHO + 30 || (suelo && w[4] !== "Rebota y explota")) {
+            explosionarCatalogo(e, w); explosivosLanzados.splice(i, 1);
+        } else if (suelo) { e.y = SUELO_Y - 8; e.vy *= -0.5; e.vx *= 0.8; }
+    }
+
     // Granadas: rebotan, explotan al tocar un enemigo o a los 1.5 s
     for (let i = granadas.length - 1; i >= 0; i--) {
         const g = granadas[i];
@@ -6965,8 +6998,15 @@ function marcador() {
     ctx.fillText(T("puntosR2")(Math.floor(puntaje), Math.floor(record)), ANCHO / 2, enDescanso ? 90 : 55);
     if (combo >= 3) { ctx.fillStyle = "#ffea00"; ctx.font = "bold 22px Arial"; ctx.fillText("COMBO X" + (1 + Math.floor(combo / 3) * 0.5).toFixed(1), ANCHO / 2, enDescanso ? 115 : 85); }
     ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "12px Arial";
-    ctx.fillText(T("granadas") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.granadas, 20, 106);
-    if (jugador.molotovs > 0 || (oleada > 20 && oleada <= 30)) { ctx.fillStyle = "#ffb74d"; ctx.fillText(T("molotovs") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.molotovs, 20, 122); ctx.fillStyle = "#fff"; }
+    ctx.font = "bold 12px Arial";
+    if (explosivosCat.length) {
+        ctx.fillStyle = "#ffb74d";
+        explosivosCat.forEach((id, i) => ctx.fillText((i === 0 ? "E" : "G") + ": " + EXPLO_CAT[id][0], 20, 106 + i * 16));
+        ctx.fillStyle = "#fff"; ctx.fillText(T("granadas") + ": " + jugador.granadas, 20, 106 + explosivosCat.length * 16);
+    } else {
+        ctx.fillStyle = "#fff"; ctx.fillText(T("granadas") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.granadas, 20, 106);
+        if (jugador.molotovs > 0 || (oleada > 20 && oleada <= 30)) { ctx.fillStyle = "#ffb74d"; ctx.fillText(T("molotovs") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.molotovs, 20, 122); ctx.fillStyle = "#fff"; }
+    }
     const boss = enemigos.find((z) => z.tipo === "diederzeit");                 // nombre y vida de DIEDERZEIT
     if (boss) {
         ctx.textAlign = "center"; ctx.fillStyle = "#cfefff"; ctx.font = "bold 15px Arial"; ctx.fillText("DIEDERZEIT · El Silencio del Tiempo", ANCHO / 2, 108);
@@ -7032,7 +7072,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.26.0 DIEDERZEIT SPRITES", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.28.0 ARMAS Y EXPLOSIVOS", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -7064,6 +7104,9 @@ function dibujar() {
     for (const zv of zonasVeneno) zv.dibujarSuelo(ctx, ahora);   // grieta + charco de veneno (detrás de los personajes)
 
     for (const fr of frutas) { ctx.save(); ctx.translate(fr.x, fr.y); ctx.rotate(fr.rot); Drop.icono(ctx, fr.tipo, -10, -10); ctx.restore(); }
+    for (const e of explosivosLanzados) {
+        const w = EXPLO_CAT[e.id]; ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.rot); ctx.scale(0.8, 0.8); siluetaExplo(w[5], w[6]); ctx.restore();
+    }
     for (const g of granadas) {
         ctx.fillStyle = "#2e7d32"; ctx.beginPath(); ctx.arc(g.x, g.y, 8, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#111"; ctx.fillRect(g.x - 2, g.y - 12, 4, 5);
@@ -7499,6 +7542,11 @@ const ARMAS_CAT = [
 ["Minigun M134",250000,12,30,30,200,1,.12,[92,"n",0,"k","6"]],
 ];
 const PEN = { "Colt Python": 1, "FN FAL": 1, "SVD Dragunov": 2, "Ballesta tactica": 2, "AWP L96A1": 3, "S&W 500": 1, "Barrett M82": 5 };
+const CATEGORIA_ARMAS = {
+    "Glock 17": "pistola", "Beretta M9": "pistola", "Colt Python": "pistola", "Desert Eagle": "pistola", "S&W 500": "pistola",
+    "Recortada": "escopeta", "Remington 870": "escopeta", "SPAS-12": "escopeta", "AA-12": "escopeta", "KSG": "escopeta",
+};
+const categoriaArma = (w) => CATEGORIA_ARMAS[w[0]] || "rapida";
 
 // [nombre, costoScore, diametro, dano, habilidad, forma, color]
 const EXPLO_CAT = [
@@ -7576,7 +7624,13 @@ function siluetaExplo(f, c) {
 }
 
 // ---------- Usar el arma equipada ----------
-let verCat = null, pagCat = 0, ordenCat = -1, armaCat = -1;
+let verCat = null, pagCat = 0, ordenCat = -1, armaCat = -1, catCategoria = 0;
+const CAT_CATEGORIAS = ["rapida", "escopeta", "pistola"];
+let equipadasCat = { rapida: -1, escopeta: -1, pistola: -1 }, explosivosCat = [];
+try { equipadasCat = Object.assign(equipadasCat, JSON.parse(localStorage.getItem("armasCatZombies") || "{}")); } catch (e) {}
+try { explosivosCat = JSON.parse(localStorage.getItem("explosivosZombies") || "[]"); } catch (e) {}
+if (!Array.isArray(explosivosCat)) explosivosCat = [];
+explosivosCat = explosivosCat.filter((id) => Number.isInteger(id) && id >= 0 && id < EXPLO_CAT.length).slice(0, 2);
 try { armaCat = Number(localStorage.getItem("armaZombies") ?? -1); } catch (e) {}
 ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"] };
 
@@ -7584,22 +7638,28 @@ ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"]
     const P = Jugador.prototype, rein = P.reiniciar, disp = P.disparar, dib = P.dibujar;
     P.reiniciar = function () {
         rein.call(this);
-        delete ARMAS.cat;   // hotfix del frances: si desequipas, el arma del catalogo no queda pegada de la partida anterior
-        const w = ARMAS_CAT[armaCat];
-        if (!w || record < w[1]) return;
-        const [nombre, , dano, cadencia, velocidad, cargador, nb, dispersion, arte] = w;
-        const tipo = nombre.startsWith("Lanza") ? "fuego" : nb > 1 ? "perdigon" : arte[0] > 40 ? "m4bala" : "bala";
-        ARMAS.cat = { nombre, color: "#ffd700", municion: "cat", dano, cadencia, velocidad, balas: nb, dispersion, tipoBala: tipo, fogonazo: 40, arte, pen: PEN[nombre] || 0 };
-        MUNICION.cat = { cargador, recargable: true, consumeCargador: false };
-        const son = nb > 1 ? "escopeta" : arte[0] > 40 ? "m4" : "pistola";
-        SND_DISPAROS.cat = SND_DISPAROS[son]; SND_RECARGAS.cat = SND_RECARGAS[son];
-        this.municion.cat = cargador; this.arma = this.armaSecundaria = "cat";
+        delete ARMAS.cat;
+        for (const k of ["cat0", "cat1", "cat2"]) { delete ARMAS[k]; delete MUNICION[k]; }
+        this.armesCat = [null, null, null];
+        CAT_CATEGORIAS.forEach((cat, i) => {
+            const w = ARMAS_CAT[equipadasCat[cat]];
+            if (!w || record < w[1]) return;
+            const key = "cat" + i, [nombre, , dano, cadencia, velocidad, cargador, nb, dispersion, arte] = w;
+            const tipo = nombre.startsWith("Lanza") ? "fuego" : nb > 1 ? "perdigon" : arte[0] > 40 ? "m4bala" : "bala";
+            ARMAS[key] = { nombre, color: "#ffd700", municion: key, dano, cadencia, velocidad, balas: nb, dispersion, tipoBala: tipo, fogonazo: 40, arte, pen: PEN[nombre] || 0 };
+            MUNICION[key] = { cargador, recargable: true, consumeCargador: false };
+            const son = nb > 1 ? "escopeta" : arte[0] > 40 ? "m4" : "pistola";
+            SND_DISPAROS[key] = SND_DISPAROS[son]; SND_RECARGAS[key] = SND_RECARGAS[son];
+            this.municion[key] = cargador; this.armesCat[i] = key;
+        });
+        const primera = this.armesCat.find(Boolean);
+        if (primera) this.arma = primera;
     };
     P.disparar = function () {
         const n = balas.length;
         disp.call(this);
-        if (this.arma !== "cat") return;
-        const w = ARMAS.cat;
+        if (!this.arma.startsWith("cat")) return;
+        const w = ARMAS[this.arma];
         for (let i = n; i < balas.length; i++) {
             const b = balas[i]; b.pen = w.pen;
             if (w.tipoBala === "fuego") b.vida = 22;
@@ -7633,8 +7693,8 @@ ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"]
 
 // ---------- Pantallas ----------
 function listaCat() {
-    const armas = verCat === "armas", l = (armas ? ARMAS_CAT : EXPLO_CAT).slice();
-    const claves = armas ? [(w) => w[2] * w[6], (w) => -w[3], (w) => w[4]] : [(x) => x[2], (x) => x[3]];
+    if (verCat === "armas") return ARMAS_CAT.filter((w) => categoriaArma(w) === CAT_CATEGORIAS[catCategoria]);
+    const l = EXPLO_CAT.slice(), claves = [(x) => x[2], (x) => x[3]];
     if (ordenCat >= 0) l.sort(claves[ordenCat] ? (a, b) => claves[ordenCat](b) - claves[ordenCat](a) : (a, b) => a[4].localeCompare(b[4]));
     return l;
 }
@@ -7647,12 +7707,17 @@ function pantallaCatalogo() {
     ctx.fillStyle = vin; ctx.fillRect(0, 0, ANCHO, ALTO);
     ctx.shadowColor = "#ff2d2d"; ctx.shadowBlur = 18; ctx.textAlign = "left"; ctx.fillStyle = "#ff4d4d"; ctx.font = "bold 26px Impact, Arial"; ctx.fillText(armas ? T("arArmeria") : T("arExplosivos"), 15, 38); ctx.shadowBlur = 0;
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText(T("record") + ": " + Math.floor(record), 830, 36);
-    (armas ? [T("skDano"), T("arCadencia"), T("arVelocidad")] : [T("arDiametro"), T("skDano"), T("arHabilidad")]).forEach((t, k) => {
+    if (armas) {
+        [tc("M4 / RÁPIDA", "M4 / RAPID"), tc("ESCOPETA", "SHOTGUN"), tc("PISTOLAS", "PISTOLS")].forEach((t, k) => {
+            boton(t, 250 + k * 180, 18, 160, 30);
+            if (k === catCategoria) caja("#ffd700", 250 + k * 180, 52, 160, 3);
+        });
+    } else [T("arDiametro"), T("skDano"), T("arHabilidad")].forEach((t, k) => {
         boton(t, 250 + k * 180, 18, 160, 30);
         if (k === ordenCat) caja("#ffd700", 250 + k * 180, 52, 160, 3);
     });
     listaCat().slice(pagCat * 10, pagCat * 10 + 10).forEach((w, i) => {
-        const [x, y, an, al] = cartaCat(i), libre = record >= w[1], puesta = armas && ARMAS_CAT.indexOf(w) === armaCat && libre;
+        const [x, y, an, al] = cartaCat(i), libre = record >= w[1], puesta = armas && ARMAS_CAT.indexOf(w) === equipadasCat[CAT_CATEGORIAS[catCategoria]] && libre;
         caja("#181a22", x, y, an, al);
         ctx.strokeStyle = puesta ? "#ffd700" : dentro(x, y, an, al) ? "#fff" : "#333"; ctx.lineWidth = 2;
         if (puesta || dentro(x, y, an, al)) { ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10; }
@@ -7671,7 +7736,7 @@ function pantallaCatalogo() {
             : [T("arDiametro") + ": " + (w[2] || T("arCono")), T("skDano") + ": " + w[3], exT(w[4])];
         stats.forEach((t, k) => ctx.fillText(t, x + 94, y + 87 + k * 16));
         ctx.fillStyle = libre ? "#7dff9b" : "#ff7a7a";
-        ctx.fillText(!libre ? "🔒 " + T("record") + ": " + w[1] : puesta ? T("arEquipada") : armas ? T("arClicEquipar") : T("arDesbloqueado"), x + 94, y + 142);
+        ctx.fillText(!libre ? "🔒 " + T("record") + ": " + w[1] : puesta || (!armas && explosivosCat.includes(EXPLO_CAT.indexOf(w))) ? T("arEquipada") : T("arClicEquipar"), x + 94, y + 142);
     });
     boton("◀", 250, 400, 80, 30); boton(T("volver"), 420, 400, 160, 30); boton("▶", 670, 400, 80, 30);
 }
@@ -7692,15 +7757,22 @@ window.addEventListener("mousedown", (e) => {
         pagCat = 0; ordenCat = -1; e.stopPropagation(); return;
     }
     verSkins = false; e.stopPropagation();
-    for (let k = 0; k < 3; k++) if (dentro(250 + k * 180, 18, 160, 30)) { ordenCat = ordenCat === k ? -1 : k; pagCat = 0; return; }
+    for (let k = 0; k < 3; k++) if (dentro(250 + k * 180, 18, 160, 30)) { if (verCat === "armas") catCategoria = k; else ordenCat = ordenCat === k ? -1 : k; pagCat = 0; return; }
     const paginas = Math.ceil(listaCat().length / 10);
     if (dentro(250, 400, 80, 30)) pagCat = (pagCat + paginas - 1) % paginas;
     else if (dentro(670, 400, 80, 30)) pagCat = (pagCat + 1) % paginas;
     else if (dentro(420, 400, 160, 30)) verCat = null;
-    else if (verCat === "armas") listaCat().slice(pagCat * 10, pagCat * 10 + 10).forEach((w, i) => {
-        if (record >= w[1] && dentro(...cartaCat(i))) {
-            const id = ARMAS_CAT.indexOf(w); armaCat = armaCat === id ? -1 : id;
-            try { localStorage.setItem("armaZombies", armaCat); } catch (e2) {}
+    else listaCat().slice(pagCat * 10, pagCat * 10 + 10).forEach((w, i) => {
+        if (record < w[1] || !dentro(...cartaCat(i))) return;
+        if (verCat === "armas") {
+            const id = ARMAS_CAT.indexOf(w), cat = categoriaArma(w);
+            equipadasCat[cat] = equipadasCat[cat] === id ? -1 : id;
+            try { localStorage.setItem("armasCatZombies", JSON.stringify(equipadasCat)); } catch (e2) {}
+        } else {
+            const id = EXPLO_CAT.indexOf(w), at = explosivosCat.indexOf(id);
+            if (at >= 0) explosivosCat.splice(at, 1);
+            else { if (explosivosCat.length >= 2) explosivosCat.shift(); explosivosCat.push(id); }
+            try { localStorage.setItem("explosivosZombies", JSON.stringify(explosivosCat)); } catch (e2) {}
         }
     });
 }, true);
