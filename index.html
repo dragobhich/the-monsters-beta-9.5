@@ -4896,7 +4896,8 @@ const PROB_Apariciones = {
     firedemon: { primera: 31, prob: 0.01, mundos: [4] },
     zombie: { primera: 1, prob: 0.5, mundos: [1, 2, 3, 4] },
 };
-const PROBABILIDAD_PORTADOR = 0.01;
+const PROBABILIDAD_PORTADOR_NATURAL = 0.002;
+const PROBABILIDAD_PORTADOR_DEV = 0.01;
 const FACTORIAS_MONSTRUOS = {
     rosa: (x, o) => new JefeRosa(x, o),
     corredor: (x, o) => new Zombi(x, o, true),
@@ -4905,9 +4906,9 @@ const FACTORIAS_MONSTRUOS = {
     abuelo: (x, o) => new Abuelo(x, o),
     diederzeit: (x, o) => new Diederzeit(x, o),
     firedemon: (x, o) => new FireDemon(x, o),
-    zombie: (x, o) => {
+    zombie: (x, o, probabilidad = PROBABILIDAD_PORTADOR_NATURAL) => {
         const z = new Zombi(x, o);
-        if (!zombiPortador && Math.random() < PROBABILIDAD_PORTADOR) rugirPortador(z);
+        if (!zombiPortador && Math.random() < probabilidad) rugirPortador(z);
         return z;
     },
 };
@@ -5734,7 +5735,7 @@ function reponer() {                                         // vida, municion, 
 }
 function invocar(tipo) {                                     // el enemigo aparece por el lado mas lejano al jugador
     const x = jugador.x < ANCHO / 2 ? ANCHO + 70 : -70;
-    const crear = { zombie: () => FACTORIAS_MONSTRUOS.zombie(x, oleada), corredor: () => new Zombi(x, oleada, true), rosa: () => new JefeRosa(x, oleada),
+    const crear = { zombie: () => FACTORIAS_MONSTRUOS.zombie(x, oleada, PROBABILIDAD_PORTADOR_DEV), corredor: () => new Zombi(x, oleada, true), rosa: () => new JefeRosa(x, oleada),
         musculoso: () => new JefeMusculoso(x, oleada), diederzeit: () => new Diederzeit(x, oleada), nino: () => new NinoPoseido(x, oleada), abuelo: () => new Abuelo(x, oleada), firedemon: () => new FireDemon(x, oleada) };
     enemigos.push(crear[tipo]());
 }
@@ -5798,7 +5799,7 @@ const SND_MOLOTOV = new Audio("data:audio/mpeg;base64,//tQxAAABYgDF7QRADIFpyn3ML
 SND_MOLOTOV.volume = 0.5;
 function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(() => {}); }
 
-// ---------- EL PORTADOR: 1% de los zombis nace "maldito" (0.5% por variante, 2 audios) ----------
+// ---------- EL PORTADOR: 0.2% natural y 1% en DEV (0.1% / 0.5% por variante) ----------
 // Solo UN portador puede estar vivo a la vez. Al nacer, ruge una vez con voz procesada
 // (mas grave, mas fuerte y con reverb de cripta: cortesia del Laboratorio Frances).
 const SND_ZOMBI_RARO = [
@@ -7242,7 +7243,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.31.0 PORTADOR F5", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.32.0 PORTADOR F5", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
