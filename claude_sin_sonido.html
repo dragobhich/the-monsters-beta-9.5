@@ -12,6 +12,37 @@
 <body>
     <canvas id="lienzo"></canvas>
     <script>
+// ===== CLAUDE SIN SONIDO: cero audio, literalmente. Sin archivos, sin sintetizadores. =====
+(function () {
+    function AudioMudo() {
+        this.volume = 1; this.loop = false; this.currentTime = 0; this.ended = true;
+        this.paused = true; this.src = ""; this.duration = 0;
+    }
+    AudioMudo.prototype.play = function () { return Promise.resolve(); };
+    AudioMudo.prototype.pause = function () {};
+    AudioMudo.prototype.load = function () {};
+    AudioMudo.prototype.addEventListener = function () {};
+    AudioMudo.prototype.removeEventListener = function () {};
+    AudioMudo.prototype.cloneNode = function () { return new AudioMudo(); };
+    window.Audio = AudioMudo;
+    function NodoMudo() {
+        this.connect = function (n) { return n; };
+        this.start = function () {}; this.stop = function () {};
+        this.frequency = { value: 0, setValueAtTime: function () {}, linearRampToValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} };
+        this.gain = { value: 0, setValueAtTime: function () {}, linearRampToValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} };
+        this.Q = { value: 0 }; this.type = "sine"; this.buffer = null;
+    }
+    function CtxMudo() { this.currentTime = 0; this.state = "closed"; this.destination = new NodoMudo(); }
+    CtxMudo.prototype.resume = function () { return Promise.resolve(); };
+    CtxMudo.prototype.close = function () { return Promise.resolve(); };
+    ["createOscillator", "createGain", "createBiquadFilter", "createBufferSource"].forEach(function (m) {
+        CtxMudo.prototype[m] = function () { return new NodoMudo(); };
+    });
+    window.AudioContext = CtxMudo;
+    window.webkitAudioContext = CtxMudo;
+})();
+</script>
+<script>
 // ---------- Configuracion (PASO 2: controles reasignables + idioma es/en) ----------
 const CFG = { idioma: "es", teclas: { izq: "a", der: "d", abajo: "s", saltar: "w", recargar: "r", dash: "shift", bullet: "f", granada: "e", pausa: "escape" } };
 try { const g = JSON.parse(localStorage.getItem("cfgMonster")); if (g && g.idioma) { CFG.idioma = g.idioma; Object.assign(CFG.teclas, g.teclas || {}); } } catch (e) {}
@@ -5904,15 +5935,15 @@ function activarHelicoptero() {                              // oleada 45: llega
 
 // ---------- Sonidos del helicoptero (metidos en el HTML en base64: sigue siendo UN solo archivo) ----------
 // heliSndLlegada: las helices al llegar (suena una vez). heliSndBucle: trrrrr constante mientras patrulla (oleadas 45-50).
-const heliSndLlegada = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
-const heliSndBucle = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+const heliSndLlegada = new Audio("");
+const heliSndBucle = new Audio("");
 heliSndLlegada.volume = 0.45;
 heliSndBucle.volume = 0.3; heliSndBucle.loop = true;
 
 // ---------- Rugidos del Jefe Musculoso (grabados por el jefe Drago en persona) ----------
 // Un Musculoso ruge UNA sola vez mientras esta vivo: 50% de probabilidad para cada rugido.
 // Al empezar otra oleada se restaura y puede volver a rugir una vez.
-const sndRugidosMusculoso = [new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="), new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")];
+const sndRugidosMusculoso = [new Audio(""), new Audio("")];
 sndRugidosMusculoso[0].volume = 0.5; sndRugidosMusculoso[1].volume = 0.5;
 function rugirMusculoso() {
     const s = sndRugidosMusculoso[Math.random() < 0.5 ? 0 : 1];   // 50 y 50
@@ -5922,10 +5953,10 @@ function rugirMusculoso() {
 // ---------- Disparos del jugador (uno por arma; las que no tienen audio todavia suenan en silencio) ----------
 // La pistola y la 9mm son la misma arma mejorada: comparten disparo.
 const SND_DISPAROS = {
-    pistola: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    "9mm": new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    m4: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
+    pistola: new Audio(""),
+    "9mm": new Audio(""),
+    escopeta: new Audio(""),
+    m4: new Audio("")   // crac seco del Kar98k: el M4 dispara 10 veces/s, sin cola
 };
 for (const k in SND_DISPAROS) SND_DISPAROS[k].volume = 0.55;
 function sonarDisparo(arma) {
@@ -5934,9 +5965,9 @@ function sonarDisparo(arma) {
     s.currentTime = 0; s.play().catch(() => {});
 }
 const SND_RECARGAS = {   // saca cargador > mete cargador > raquea (pistola) | clack-clack de bomba (escopeta)
-    pistola: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="), "9mm": new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    escopeta: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    m4: new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")   // palanca del Barrett M82A1: taca-tac (550 ms)
+    pistola: new Audio(""), "9mm": new Audio(""),
+    escopeta: new Audio(""),
+    m4: new Audio("")   // palanca del Barrett M82A1: taca-tac (550 ms)
 };
 for (const k in SND_RECARGAS) SND_RECARGAS[k].volume = 0.6;
 function sonarRecarga(arma) {
@@ -5946,12 +5977,12 @@ function sonarRecarga(arma) {
 }
 
 // ---------- Explosiones: la granada y los cohetes del heli comparten el BOOM del M67 de Drago ----------
-const SND_EXPLOSION = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+const SND_EXPLOSION = new Audio("");
 SND_EXPLOSION.volume = 0.55;
 function sonarExplosion() { SND_EXPLOSION.currentTime = 0; SND_EXPLOSION.play().catch(() => {}); }
 
 // ---------- Molotov: cristal rompiendose + fuego prendido (el mejor estallido de los 7 del WAV) ----------
-const SND_MOLOTOV = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+const SND_MOLOTOV = new Audio("");
 SND_MOLOTOV.volume = 0.5;
 function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(() => {}); }
 
@@ -5959,8 +5990,8 @@ function sonarMolotov() { SND_MOLOTOV.currentTime = 0; SND_MOLOTOV.play().catch(
 // Solo UN portador puede estar vivo a la vez. Al nacer, ruge una vez con voz procesada
 // (mas grave, mas fuerte y con reverb de cripta: cortesia del Laboratorio Frances).
 const SND_ZOMBI_RARO = [
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio(""),
+    new Audio(""),
 ];
 SND_ZOMBI_RARO.forEach(a => { a.volume = 0.65; });
 let zombiPortador = null;                        // referencia al zombie elegido (se libera al morir)
@@ -5974,13 +6005,13 @@ function rugirPortador(z) {
 // ---------- JEFE ROSA: rugido de bestia (2 variantes 50/50), esfuerzo del salto y pisadas ----------
 // Tratamiento del Jefe: pitch abajo, drive de growl, sub-bajo de 45-60Hz y reverb. Un leon no miaulla.
 const SND_ROSA_ENTRADA = [
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio(""),
+    new Audio(""),
 ];
-const SND_ROSA_SALTO = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+const SND_ROSA_SALTO = new Audio("");
 const SND_ROSA_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
+    new Audio(""),
+    new Audio(""),
 ];
 SND_ROSA_ENTRADA.forEach(a => { a.volume = 0.6; });
 SND_ROSA_SALTO.volume = 0.6;
@@ -5992,11 +6023,11 @@ function sonarPasoRosa() { const a = SND_ROSA_PASOS[Math.random() < 0.5 ? 0 : 1]
 // ---------- FIRE DEMON (entrada epica: tierra + rugido + risa demoniaca) y CALAVERAS DEL VENENO ----------
 // Anti-saturacion: con mil Fire Demons y mil calaveras en pantalla, estos frenos evitan el coro
 // de la quinta sinfonia de Beethoven. Volumenes BAJOS a proposito: el veneno susurra, no grita.
-const SND_DEMON_ENTRADA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_DEMON_ENTRADA.volume = 0.55;
+const SND_DEMON_ENTRADA = new Audio(""); SND_DEMON_ENTRADA.volume = 0.55;
 const SND_CALAVERAS = [
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")
+    new Audio(""),
+    new Audio(""),
+    new Audio("")
 ];
 SND_CALAVERAS[0].volume = 0.30; SND_CALAVERAS[1].volume = 0.30; SND_CALAVERAS[2].volume = 0.28;
 let tUltimoDemon = 0, tUltimaCalavera = 0;              // ultimas vez que sonaron (ms)
@@ -6016,7 +6047,7 @@ function sonarCalavera() {
 }
 
 // ---------- NINO POSEIDO: llanto/risita con vibrato fantasmal (pitch arriba + cuarto vacio) ----------
-const SND_NINO = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_NINO.volume = 0.45;
+const SND_NINO = new Audio(""); SND_NINO.volume = 0.45;
 let tUltimoNino = 0;
 function sonarNino(gapMs = 800, prob = 1) {
     const t = performance.now();
@@ -6027,12 +6058,12 @@ function sonarNino(gapMs = 800, prob = 1) {
 
 // --- DIEDERZEIT: el bloque de minerales camina y apuna ---
 const SND_DIEDER_PASOS = [
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),   // paso fuerte de granito
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="),   // paso fuerte variante
-    new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=")    // paso medio
+    new Audio(""),   // paso fuerte de granito
+    new Audio(""),   // paso fuerte variante
+    new Audio("")    // paso medio
 ];
 SND_DIEDER_PASOS.forEach(a => a.volume = 0.55);
-const SND_DIEDER_ESTOCA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); SND_DIEDER_ESTOCA.volume = 0.6;
+const SND_DIEDER_ESTOCA = new Audio(""); SND_DIEDER_ESTOCA.volume = 0.6;
 let tUltimoDied = 0;
 function sonarEstocaDieder() {
     const t = performance.now();
@@ -6046,9 +6077,9 @@ function sonarPasoDieder(z) {
     snd.currentTime = 0; snd.play().catch(() => {});
 }
 // --- MUSICA MUNDO 1: la cancion del Jefe en dos capas (suave + tension segun la vida) ---
-const SND_M1_T1 = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
-const SND_M1_T2 = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");      // TENSION 2 (30-20%): la misma idea con mas furia
-const SND_M1_CURA = new Audio("data:audio/wav;base64,UklGRhQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
+const SND_M1_T1 = new Audio("");      // TENSION 1 (50-30%): las 3 mejores repeticiones empalmadas sin corte
+const SND_M1_T2 = new Audio("");      // TENSION 2 (30-20%): la misma idea con mas furia
+const SND_M1_CURA = new Audio("");    // ALIVIO: suena al curarte (la bajada de las 2 tensiones)
 SND_M1_T1.loop = true; SND_M1_T2.loop = true; SND_M1_CURA.loop = true;
 let musM1Activa = false, musM1Objetivo = "calma", musM1Modo = "calma";
 const CAPAS_M1 = [["t1", SND_M1_T1, 0.45], ["t2", SND_M1_T2, 0.5], ["cura", SND_M1_CURA, 0.38]];
