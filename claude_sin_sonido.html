@@ -3565,11 +3565,15 @@ class Enemigo {
     empujar(dir) { if (!this.esJefe) this.x += dir * 3; }               // retroceso al recibir un balazo
     toca(j) { return j.x < this.x + this.ancho && j.x + j.ancho > this.x && j.y < this.y + this.alto && j.y + j.alto > this.y; }
     contacto(j, ahora) {                                                  // golpea como maximo 1 vez por segundo
+        if (this.aturdido > 0) return;                                    // aturdido no golpea
         if (this.toca(j) && ahora - this.ultimoGolpe > 1000 && j.recibirDano(this.dano)) this.ultimoGolpe = ahora;
     }
     seguir(j, f) {
+        if (this.aturdido > 0) { this.aturdido -= f; return; }   // flashbang M84: plantado 2 s
+        if (this.humoT > 0) this.humoT -= f;                     // dentro del humo M18: avanza a penas
+        const v = this.vel * (this.humoT > 0 ? 0.35 : 1);
         const dx = j.centroX - this.cx;
-        if (dx > 5) this.x += this.vel * f; else if (dx < -5) this.x -= this.vel * f;
+        if (dx > 5) this.x += v * f; else if (dx < -5) this.x -= v * f;
     }
     sombra(ctx, rx, ry, x = this.cx) { sombraSuave(ctx, x, SUELO_Y - 1, rx * 1.25, ry * 1.2, 0.6); }
 }
@@ -5781,7 +5785,7 @@ let zonasVeneno = [];  // charcos de veneno de los Fire Demons (Mundo 4)
 const jugador = new Jugador(efectos, balas);
 const fondo = new Fondo();
 const ambiente = new Ambiente();
-let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [], explosivosLanzados = [], explosionesSprite = [];
+let enemigos = [], drops = [], granadas = [], frutas = [], molotovs = [], fuegos = [], explosivosLanzados = [], explosionesSprite = [], zonasHumo = [];
 let molotovsUsadas = 0, parqueQuemado = false;
 let cineFinal = null;                          // cinematica de extraccion al superar la oleada 50
 let creditos = null;                           // creditos finales (el viaje de vuelta a casa)
@@ -5814,7 +5818,7 @@ function iniciarOleada() {
 function reiniciar() {
     jugador.reiniciar();
     if (DEBUG) { jugador.darArma("m4"); jugador.darArma("escopeta"); jugador.darArma("9mm"); }
-    balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = []; explosivosLanzados.length = 0; explosionesSprite.length = 0;
+    balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; enemigos = []; drops = []; granadas = []; frutas = []; molotovs = []; fuegos = []; explosivosLanzados.length = 0; explosionesSprite.length = 0; zonasHumo.length = 0;
     efectos.limpiar(); molotovsUsadas = 0; parqueQuemado = false; ambiente.quemado = false;
     cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; zombiPortador = null;
     oleada = OLEADA_INICIAL; puntaje = 0; combo = 0; comboT = 0; tTienda = 0; tDrop = performance.now();
@@ -5868,6 +5872,18 @@ function lanzarExplosivoCatalogo(indice) {
     if (jugador.congelado > 0 || SK.sinG || SK.caballero) return;
     const id = explosivosCat[indice];
     if (id === undefined || jugador.granadas <= 0) return;
+    const w = EXPLO_CAT[id];
+    if (w[5] === "proyectil" || w[5] === "cohete") {          // M79/RPG: E/G los EQUIPAN — el click dispara su proyectil
+        lanzadorEquipado = (lanzadorEquipado === indice) ? -1 : indice;
+        return;
+    }
+    if (w[5] === "mina" || w[5] === "bloque") {               // claymore/C4: el personaje los PONE en el piso, no los tira
+        const dir = jugador.mirandoDerecha ? 1 : -1;
+        const px = Math.max(24, Math.min(ANCHO - 24, jugador.centroX + dir * 50));
+        explosivosLanzados.push({ id, x: px, y: SUELO_Y - 8, vx: 0, vy: 0, t: w[5] === "bloque" ? 120 : 1000000, rot: 0, puestaT: performance.now(), dir });
+        jugador.granadas--;
+        return;
+    }
     jugador.granadas--;
     const x = jugador.centroX, y = jugador.y + jugador.alto / 2, a = Math.atan2(jugador.mira.y - y, jugador.mira.x - x);
     explosivosLanzados.push({ id, x, y, vx: Math.cos(a) * 12, vy: Math.sin(a) * 12 - 5, t: 90, rot: 0 });
@@ -5875,15 +5891,28 @@ function lanzarExplosivoCatalogo(indice) {
 function explosionarCatalogo(e, w) {
     const spr = EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion;
     const esFuego = w[4] === "Charco de fuego 4 s" || w[4] === "Fuego intenso 6 s";   // molotov/AN-M14: el charco ES el fuego — sin bola de fuego encima ni BOOM de bomba
-    if (!esFuego && exploListo(spr)) explosionesSprite.push({ sp: spr, x: e.x, y: Math.min(e.y, SUELO_Y - 30), t0: performance.now(), escala: spr.escala });
+    const esHumo = w[4] === "Humo 5 s, frena";                                        // el humo tiene su nube persistente: sin bola encima
+    if (!esFuego && !esHumo && exploListo(spr)) explosionesSprite.push({ sp: spr, x: e.x, y: Math.min(e.y, SUELO_Y - 30), t0: performance.now(), escala: spr.escala });
     const radio = (w[2] || 120) / 2, dano = w[3] || 0;
     (esFuego ? sonarMolotov : sonarExplosion)(); efectos.sacudir(2); efectos.luz(e.x, e.y, radio * 2, "255,140,60", 0.06); efectos.particula(e.x, e.y, w[6], 24);
-    for (const z of [...enemigos]) {
+    if (w[4] === "Aturde 2 s") {                                  // flashbang M84: destello que planta a los zombis 2 s
+        for (const z of [...enemigos]) if (Math.hypot(z.cx - e.x, z.y + z.alto / 2 - e.y) < radio + 40) { z.aturdido = 120; efectos.texto(z.cx, z.y - 12, "\u00a1ATURDIDO!", "#ffffff"); }
+    }
+    if (w[5] === "mina") {                                        // claymore: cono de 60 grados hacia donde apunta
+        const dir = e.dir || 1;
+        for (const z of [...enemigos]) {
+            const dx = z.cx - e.x, dy = z.y + z.alto / 2 - e.y;
+            if (Math.sign(dx || dir) === dir && Math.hypot(dx, dy) < 240 && Math.abs(dy) < Math.max(46, Math.abs(dx) * 0.62) && dano > 0) {
+                z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
+            }
+        }
+    } else for (const z of [...enemigos]) {
         if (Math.hypot(z.cx - e.x, z.y + z.alto / 2 - e.y) < radio * (SK.radio ?? 1) && dano > 0) {
             z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
         }
     }
     if (esFuego) fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0 });
+    if (esHumo) zonasHumo.push({ x: e.x, ancho: 10, t: 300 });    // nube gris que frena 5 s
 }
 function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
     if (explosivosCat.length) return lanzarExplosivoCatalogo(0);
@@ -5910,7 +5939,7 @@ function lanzarFruta() {                                       // la Fruteria te
 // ---------- Menu de desarrollador (F5) ----------
 function irAOleada(n) {                                      // salta a una oleada (la reinicia desde cero)
     oleada = Math.max(1, Math.min(MAX_OLEADA, n));
-    cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = [];      // el heli se conserva si sigues dentro del rango 45-50
+    cine = null; cineFinal = null; if (creditos) { creditos.limpiar(); } creditos = null; teclaArriba = false; jugador.armaOculta = false; zombiPortador = null; enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; if (oleada < 45 || oleada > 50) heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; zonasHumo.length = 0;      // el heli se conserva si sigues dentro del rango 45-50
     jugador.congelado = 0; tTienda = 0; tDrop = performance.now();
     if (jugador.muerto) jugador.hp = jugador.hpMax;
     if (estado === "muerto" || estado === "ganado") estado = "jugando";
@@ -6892,11 +6921,11 @@ const dev = new DevMenu({
 
 // ---------- Cinematica del final del Mundo 2 ----------
 function iniciarCinematica() {
-    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; zonasHumo.length = 0; mousePresionado = false;
     cine = new CinematicaM2(jugador, efectos);
 }
 function iniciarFinParque() {                                // vencer a Diederzeit: con 15+ molotovs usadas el parque se quema
-    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; mousePresionado = false;
+    enemigos = []; balas.length = 0; bolasFuego.length = 0; cohetes.length = 0; heli = null; zonasVeneno = []; granadas = []; frutas = []; drops = []; molotovs = []; fuegos = []; zonasHumo.length = 0; mousePresionado = false;
     cine = molotovsUsadas >= 15 ? new CinematicaQuemado(jugador, efectos) : new TransicionMundo(jugador, efectos, T("mundo4"), T("enConstruccion"));
 }
 function finCinematica() {                                   // cada cinematica dice con que oleada sigue el juego
@@ -7304,11 +7333,14 @@ function actualizar() {
         const e = explosivosLanzados[i], w = EXPLO_CAT[e.id];
         const rebota = w[4] === "Rebota y explota", pega = w[5] === "mina" || w[5] === "bloque";
         if (e.rodando) { e.vx *= Math.pow(0.97, f); e.vy = 0; e.y = SUELO_Y - 8; }
-        e.x += e.vx * f; e.y += e.vy * f; if (!e.rodando) { e.vy += 0.5 * f; e.rot += 0.3 * f; }
+        if (e.puestaT !== undefined && w[5] === "mina") {          // claymore armada: un zombi cerca al frente la detona
+            for (const z of enemigos) if (Math.sign((z.cx - e.x) || e.dir) === (e.dir || 1) && Math.abs(z.cx - e.x) < 100 && z.y + z.alto > SUELO_Y - 110) { e.t = 0; break; }
+        }
+        e.x += e.vx * f; e.y += e.vy * f; if (!e.rodando && !e.recto) { e.vy += 0.5 * f; e.rot += 0.3 * f; }
         e.t -= f;
         const choca = enemigos.some((z) => e.x > z.x && e.x < z.x + z.ancho && e.y > z.y && e.y < z.y + z.alto);
         const suelo = e.y >= SUELO_Y - 8;
-        if (choca || e.t <= 0 || e.x < -30 || e.x > ANCHO + 30) {
+        if (choca || e.t <= 0 || e.x < -30 || e.x > ANCHO + 30 || (e.recto && (e.y < -60 || e.y > ALTO + 60))) {
             explosionarCatalogo(e, w); explosivosLanzados.splice(i, 1);
         } else if (suelo && !rebota && !pega) {
             explosionarCatalogo(e, w); explosivosLanzados.splice(i, 1);
@@ -7363,6 +7395,12 @@ function actualizar() {
         }
         if (fu.t <= 0) fuegos.splice(i, 1);
     }
+    for (let i = zonasHumo.length - 1; i >= 0; i--) {             // nubes de humo M18: crecen, frenan a los que entran y se disipan
+        const zh = zonasHumo[i]; zh.t -= f;
+        zh.ancho = zh.t > 260 ? Math.min(220, zh.ancho + 6 * f) : Math.max(0, zh.ancho - 2.5 * f);
+        if (zh.ancho > 40) for (const z of enemigos) if (Math.abs(z.cx - zh.x) < zh.ancho / 2 && z.y + z.alto > SUELO_Y - 90) z.humoT = 10;
+        if (zh.t <= 0) zonasHumo.splice(i, 1);
+    }
     // Bolas de fuego de los Fire Demons (Mundo 4)
     for (let i = bolasFuego.length - 1; i >= 0; i--) {
         const b = bolasFuego[i]; b.actualizar(f, j, efectos);
@@ -7400,7 +7438,7 @@ function marcador() {
     ctx.font = "bold 12px Arial";
     if (explosivosCat.length) {
         ctx.fillStyle = "#ffb74d";
-        explosivosCat.forEach((id, i) => ctx.fillText((i === 0 ? "E" : "G") + ": " + EXPLO_CAT[id][0], 20, 106 + i * 16));
+        explosivosCat.forEach((id, i) => ctx.fillText((i === 0 ? "E" : "G") + ": " + EXPLO_CAT[id][0] + (lanzadorEquipado === i ? " [CLICK]" : ""), 20, 106 + i * 16));
         ctx.fillStyle = "#fff"; ctx.fillText(T("granadas") + ": " + jugador.granadas, 20, 106 + explosivosCat.length * 16);
     } else {
         ctx.fillStyle = "#fff"; ctx.fillText(T("granadas") + " [" + teclaBonita(CFG.teclas.granada) + "]: " + jugador.granadas, 20, 106);
@@ -7471,7 +7509,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.11 EXPLOSIVOS v13", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.12 EXPLOSIVOS v14", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -7518,6 +7556,10 @@ function dibujar() {
             } else if (e.reboteT !== undefined && performance.now() - e.reboteT < 360 && exploListo(sp.rebote)) {
                 const rb = sp.rebote, k = Math.min(5, Math.floor((performance.now() - e.reboteT) / 60));
                 ctx.scale(esc, esc); ctx.drawImage(rb.img, 0, k * 44, 104, 44, -rb.ancla[0], -rb.ancla[1], 104, 44);
+            } else if (e.recto) {                          // cohete RPG: recto, sin tumbarse, espejo si va a la izquierda
+                if (e.vx < 0) ctx.scale(-1, 1);
+                ctx.scale(esc, esc);
+                ctx.drawImage(v.img, 0, 0, 104, 44, -v.ancla[0], -v.ancla[1], 104, 44);
             } else {
                 ctx.rotate(e.rot); ctx.scale(esc, esc);
                 ctx.drawImage(v.img, 0, 0, 104, 44, -v.ancla[0], -v.ancla[1], 104, 44);
@@ -7551,6 +7593,15 @@ function dibujar() {
         }
     }
     for (const d of drops) d.dibujar(ctx, ahora, !jugador.agachado && d.toca(jugador), oleada > 20);
+    for (const zh of zonasHumo) {                                // nube de humo gris del M18
+        const a = Math.min(1, zh.t / 60) * Math.min(1, zh.ancho / 100);
+        for (let k = 0; k < 6; k++) {
+            const ox = Math.sin(k * 2.1 + zh.x * 0.05 + ahora * 0.0012) * zh.ancho * 0.32, oy = -14 - (k % 3) * 15;
+            const g2 = ctx.createRadialGradient(zh.x + ox, SUELO_Y - 26 + oy, 2, zh.x + ox, SUELO_Y - 26 + oy, 34);
+            g2.addColorStop(0, "rgba(150,155,150," + 0.30 * a + ")"); g2.addColorStop(1, "rgba(150,155,150,0)");
+            ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(zh.x + ox, SUELO_Y - 26 + oy, 34, 0, Math.PI * 2); ctx.fill();
+        }
+    }
     for (const fu of fuegos) {                                   // charcos de fuego de las molotovs
         const w = fu.ancho, a = Math.min(1, fu.t / 30);
         ctx.save(); ctx.globalCompositeOperation = "lighter";
@@ -8121,7 +8172,10 @@ ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"]
         if (!this.mirandoDerecha) ctx.scale(1, -1);
         ctx.translate(8, 0);
         const extra = {};
-        if (!dibujarArmaSprite(ctx, ARMAS[this.arma].nombre, this, performance.now(), -1, 6, extra)) siluetaArma(arte);
+        const __lanW = lanzadorEquipado >= 0 && explosivosCat[lanzadorEquipado] !== undefined ? EXPLO_SPRITES[EXPLO_CAT[explosivosCat[lanzadorEquipado]][0]] : null;
+        const __lanH = __lanW && __lanW.mano_estatico;
+        if (__lanH && exploListo(__lanH)) ctx.drawImage(__lanH.img, 0, 0, __lanH.w, __lanH.h, -__lanH.ancla[0], -__lanH.ancla[1], __lanH.w, __lanH.h);   // lanzador equipado en la mano
+        else if (!dibujarArmaSprite(ctx, ARMAS[this.arma].nombre, this, performance.now(), -1, 6, extra)) siluetaArma(arte);
         ctx.fillStyle = "#f1c27d";
         if (extra.frente) { ctx.beginPath(); ctx.arc(-1 + extra.frente[0], 6 + extra.frente[1], 4, 0, Math.PI * 2); ctx.fill(); }   // mano de apoyo
         ctx.beginPath(); ctx.arc(-1, 6, 4.5, 0, Math.PI * 2); ctx.fill();
@@ -8193,6 +8247,28 @@ const EXPLO_SPRITES = {
 for (const w of Object.values(EXPLO_SPRITES)) for (const h of Object.values(w)) { if (h && h.src) { h.img = new Image(); h.img.src = h.src; delete h.src; } }
 function exploFrame(h, ms) { let t = ms; for (let i = 0; i < h.delays.length; i++) { t -= h.delays[i]; if (t < 0) return i; } return h.delays.length - 1; }
 function exploListo(h) { return h && h.img && h.img.complete && h.img.naturalWidth > 0; }
+// ---------- Lanzadores equipables (M79/RPG): E/G equipa, el click dispara ----------
+let lanzadorEquipado = -1;                                        // slot de explosivosCat equipado (-1 = ninguno)
+function dispararLanzador() {
+    if (lanzadorEquipado < 0) return;
+    const id = explosivosCat[lanzadorEquipado], w = id !== undefined ? EXPLO_CAT[id] : null;
+    if (!w || (w[5] !== "proyectil" && w[5] !== "cohete")) { lanzadorEquipado = -1; return; }
+    if (jugador.congelado > 0 || SK.sinG || SK.caballero) return;
+    if (jugador.granadas <= 0) return;
+    const ahora = performance.now();
+    if (ahora - (jugador.ultimoLanzador || 0) < (w[5] === "cohete" ? 1000 : 700)) return;   // cadencia del lanzador
+    jugador.ultimoLanzador = ahora;
+    jugador.granadas--;
+    const mx = jugador.centroX + Math.cos(jugador.angulo) * 40, my = jugador.centroY + Math.sin(jugador.angulo) * 40 - 6;
+    if (w[5] === "cohete") explosivosLanzados.push({ id, x: mx, y: my, vx: Math.cos(jugador.angulo) * 16, vy: Math.sin(jugador.angulo) * 16, t: 240, rot: 0, recto: true });
+    else explosivosLanzados.push({ id, x: mx, y: my, vx: Math.cos(jugador.angulo) * 13, vy: Math.sin(jugador.angulo) * 13 - 4, t: 240, rot: 0 });
+    sonarDisparo("escopeta");                                     // el "pum" mas grave que hay
+    efectos.luz(mx, my, 170, "255,205,120", 0.22); efectos.particula(mx, my, "#ffcc80", 5); efectos.humo(mx, my);
+}
+const __dispBase = jugador.disparar.bind(jugador);
+jugador.disparar = function () { if (lanzadorEquipado >= 0) dispararLanzador(); else __dispBase(); };
+const __cambiarBase = jugador.cambiarArma.bind(jugador);
+jugador.cambiarArma = function (t, m) { lanzadorEquipado = -1; __cambiarBase(t, m); };   // cambiar de arma guarda el lanzador
 
 const ARMAS_SPRITES_MAPA = { "PISTOLA": "Glock 17", "PISTOLA 9MM": "Beretta M9", "ESCOPETA": "Remington 870" };   // las armas base usan el sprite de su primo de catalogo
 function armaSpriteDuracion(h) {
