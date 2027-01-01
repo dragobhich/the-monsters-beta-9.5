@@ -1024,7 +1024,7 @@ function puasCr(g, x, n) {   // rollo de alambre de puas
 
 const PINTOR_CR = {
     cielo(g, b) {
-        const C = [["#070d1a", "#1d3a35"], ["#060308", "#2c1334"], ["#040a06", "#12301c"], ["#05070d", "#3d1a12"], ["#14030a", "#6a1a08"], ["#0a1018", "#26332c"]][b];
+        const C = [["#1c2027", "#3d4a44"], ["#1a1219", "#46284e"], ["#141d15", "#28422c"], ["#1a1c22", "#54291d"], ["#2e1510", "#75331a"], ["#1e252c", "#3e4b42"]][b];   // gris oscuro, no negro ciego (orden del Jefe: los objetos negros se ven)
         const sk = g.createLinearGradient(0, 0, 0, SUELO_Y); sk.addColorStop(0, C[0]); sk.addColorStop(1, C[1]);
         g.fillStyle = sk; g.fillRect(0, 0, ANCHO, ALTO);
         g.fillStyle = "#fff";
@@ -1038,7 +1038,7 @@ const PINTOR_CR = {
         else { const h = g.createRadialGradient(730, 120, 20, 730, 120, 280); h.addColorStop(0, "rgba(255,90,30,0.6)"); h.addColorStop(1, "rgba(255,60,0,0)"); g.fillStyle = h; g.fillRect(400, 0, 600, 340); }
     },
     lejos(g, b, W) {
-        const col = ["#0b1220", "#0b0810", "#0b2216", "#0b0c14", "#1c0609", "#0c1511"][b];
+        const col = ["#181f2b", "#1d1720", "#17301f", "#191a24", "#33110e", "#1b2822"][b];
         g.fillStyle = col;
         if (b === 5) {   // pinar lejano
             for (let x = 0; x < W; x += 34) { const h = 70 + ruido(x, 4) * 60; poli(g, [[x, SUELO_Y], [x + 17, SUELO_Y - h], [x + 34, SUELO_Y]]); g.fill(); }
@@ -1143,12 +1143,12 @@ const PINTOR_CR = {
             for (let k = 0; k < 2; k++) { g.save(); g.translate(k * ANCHO, 0); guardarrail(g); g.restore(); }
             farolaAutopista(g, 200, true); farolaAutopista(g, 860, true); farolaAutopista(g, 1560, true);
             senalVelocidad(g, 90, 330, 50); senalGuia(g, 540, 205, "BASE MILITAR", "12 km  \u2192"); senalPeligro(g, 1420, 300);
-            coche(g, 400, SUELO_Y, "#000", true); coche(g, 1020, SUELO_Y, "#3d4f6e", false, true); camion(g, 1220, SUELO_Y);
+            coche(g, 400, SUELO_Y, "#23262e", true); coche(g, 1020, SUELO_Y, "#3d4f6e", false, true); camion(g, 1220, SUELO_Y);
             g.save(); g.translate(1640 + 64, SUELO_Y - 22); g.rotate(Math.PI + 0.06); coche(g, -64, 22, "#6b2b2b", false, false, false); g.restore();
             cono(g, 740, false); cono(g, 756, false); cono(g, 770, true);
         } else if (b === 4) {
             [[90, 56], [560, 70], [1180, 50], [1600, 64]].forEach(([x, h]) => rocaObsCr(g, x, h));
-            coche(g, 330, SUELO_Y, "#000", true); coche(g, 1380, SUELO_Y, "#000", true);
+            coche(g, 330, SUELO_Y, "#23262e", true); coche(g, 1380, SUELO_Y, "#23262e", true);
             for (const [x, w] of [[760, 80], [1020, 60]]) {   // charcos de lava
                 const q = g.createRadialGradient(x, SUELO_Y - 3, 2, x, SUELO_Y - 3, w * 1.2); q.addColorStop(0, "rgba(255,150,40,0.55)"); q.addColorStop(1, "rgba(255,60,0,0)"); g.fillStyle = q; g.fillRect(x - w * 1.3, SUELO_Y - 40, w * 2.6, 46);
                 g.fillStyle = gv(g, x - w, 0, x + w, 0, "#ff5a10", "#ffd84a"); g.beginPath(); g.ellipse(x, SUELO_Y - 2, w, 5, 0, 0, Math.PI * 2); g.fill();
@@ -1293,16 +1293,37 @@ function dibujarSoldadoCr(c, p, o) {   // p = posSoldCr | o = { pie, t, suelo, a
 
 // ---------- Obstaculos ----------
 const OBST = {
-    barrera: { w: 64, h: 34 }, auto: { w: 104, h: 44 }, volcado: { w: 104, h: 40 }, contenedor: { w: 120, h: 52 },
+    barrera: { w: 64, h: 34 }, auto: { w: 104, h: 44, techo: 1 }, volcado: { w: 104, h: 40, techo: 1 }, contenedor: { w: 120, h: 52, techo: 1 },
     barril: { w: 26, h: 34, hp: 20 }, barricada: { w: 62, h: 44, hp: 100, rompe: 1 }, valla: { w: 40, h: 54, hp: 60, rompe: 1 },
     fuego: { w: 84, h: 22, dano: 30 }, alambre: { w: 96, h: 26, dano: 25 },
     letrero: { w: 78, h: 30, cuelga: 1 }, semaforo: { w: 44, h: 36, cuelga: 1 }, viga: { w: 170, h: 34, cuelga: 1 },
+    hueco: { w: 180, h: 42, hueco: 1 },
 };
 const COL_COCHE = ["#3d4f6e", "#6b2b2b", "#2e5e3a", "#7a6a2a", "#555a64", "#c9a21a"];
 const BAJO_CR = 384;   // = SUELO_Y - 46: altura a la que llegan los obstaculos colgantes (agachado pasas, de pie no)
 
 function dibujarObstCr(c, o, t) {   // coordenadas del MUNDO (el ctx ya viene desplazado por la camara)
     const x = o.x, w = o.w, h = o.h, G = SUELO_Y, tp = o.tipo;
+    if (o.trepa) {   // andamio para trepar a los techos
+        c.strokeStyle = "#4a525e"; c.lineWidth = 3;
+        for (const dx of [x + 7, x + w - 7]) { c.beginPath(); c.moveTo(dx, G); c.lineTo(dx, G - h); c.stroke(); }
+        for (let yy = G - 12; yy > G - h; yy -= 15) { c.beginPath(); c.moveTo(x + 7, yy); c.lineTo(x + w - 7, yy); c.stroke(); }
+        c.fillStyle = "rgba(0,0,0,0.4)"; c.fillRect(x + w / 2 - 3, G - h, 6, h);
+        c.font = "bold 11px Arial"; c.textAlign = "center";
+        if (tp === "subida") { c.fillStyle = "#ffd700"; c.fillText("\u25b2", x + w / 2, G - h - 10); c.fillText(tc("W = TREPAR", "W = CLIMB"), x + w / 2, G - h - 24); }
+        else { c.fillStyle = "#7dff6b"; c.fillText("\u25bc", x + w / 2, G - h - 10); }
+        return;
+    }
+    if (o.hueco) {   // carretera partida (estilo Zombie Tsunami): sin salto largo te tragas
+        c.fillStyle = "#050507"; c.beginPath();
+        c.moveTo(x, G + 2);
+        for (let k = 0; k <= 6; k++) c.lineTo(x + (w * k) / 6, G - 4 - (k % 2) * 7 - ruido(k, o.x) * 5);
+        c.lineTo(x + w, G + 2); c.closePath(); c.fill();
+        c.fillStyle = "#1b1e24";
+        for (let k = 0; k <= 6; k += 2) c.fillRect(x + (w * k) / 6, G - 7 - (k % 2) * 7 - ruido(k, o.x) * 5, 8, 3);
+        c.strokeStyle = "#3a4048"; c.lineWidth = 2; c.beginPath(); c.moveTo(x + w * 0.3, G); c.lineTo(x + w * 0.34, G + 26); c.moveTo(x + w * 0.66, G); c.lineTo(x + w * 0.6, G + 30); c.stroke();
+        return;
+    }
     if (tp === "barrera") {
         c.fillStyle = gv(c, 0, G - h, 0, G, "#b8bcc2", "#6e737b");
         poli(c, [[x, G], [x + 4, G - 12], [x + 13, G - h], [x + w - 13, G - h], [x + w - 4, G - 12], [x + w, G]]); c.fill();
@@ -1411,6 +1432,7 @@ class Carrera {
         this.obst = []; this.enems = []; this.balas = []; this.items = []; this.bolas = []; this.gr = []; this.expl = []; this.part = []; this.textos = []; this.hits = [];
         this.motas = Array.from({ length: 55 }, () => ({ x: Math.random() * ANCHO, y: Math.random() * SUELO_Y, r: 0.8 + Math.random() * 1.8, f: Math.random() * 6.28, v: 0.4 + Math.random() }));
         this.heli = null; this.jefe = null; this.jefeZ = 0;
+        this.saltoApretado = false; this.enTecho = null; this.techoRuta = null; this.techoHecha = -1;
         this.proxObst = 560; this.proxEnem = 240; this.proxItem = 900; this.proxZona = ZONA_M;
         this.mouse = false; this.pausa = false; this.muerte = null; this.zonas = [];
         this.record = PROGRESO.recordCorredor || 0; this.nuevo = false;
@@ -1421,6 +1443,18 @@ class Carrera {
     ang() { const p = this.pos(); return Math.max(-1.3, Math.min(1.1, Math.atan2(jugador.mira.y - p.sy, Math.max(30, jugador.mira.x - p.sx)))); }
     caja() { const s = this.sold, ph = s.agachado && s.suelo ? 32 : 50; return { x0: 198, x1: 226, y0: s.pie - ph, y1: s.pie }; }
     saltar() { if (!this.muerte && !this.pausa) this.sold.buf = 8; }
+    soltarSalto() { this.saltoApretado = false; const s = this.sold; if (!s.suelo && s.vy < 0) s.vy *= 0.55; }   // soltar temprano = saltito corto
+    intentarTrepar() {   // W junto al andamio = trepar a los techos (2 lugares: ciudad y autopista, orden del Jefe)
+        if (this.muerte || this.pausa || this.techoRuta || !this.sold.suelo) return false;
+        const m = this.obst.find((o) => o.trepa && o.x - this.camX < 250 && o.x + o.w - this.camX > 180);
+        if (!m) return false;
+        this.techoRuta = { fase: "subida", x0: m.x, xFin: m.x + 1900 };
+        this.obst.splice(this.obst.indexOf(m), 1);
+        for (const o of [...this.obst]) if (o.x + o.w > m.x - 60 && o.x < m.x + 300) this.obst.splice(this.obst.indexOf(o), 1);   // calle despejada al pie del andamio
+        this.sold.suelo = false; this.sold.vy = 0; this.sold.buf = 0; this.sold.agachado = false;
+        this.txt(tc("\u00a1TREPANDO A LOS TECHOS!", "CLIMBING THE ROOFS!"), 210, this.sold.pie - 84, "#ffd700", 1.1);
+        return true;
+    }
     agachar(v) { this.sold.agachado = v; }   // en el aire = caida rapida (parkour)
     dash() { const s = this.sold; if (s.cdDash <= 0 && s.dash <= 0 && !this.muerte && !this.pausa) { s.dash = 18; s.cdDash = 85; this.invul = Math.max(this.invul, 18); this.humo(8); this.shake = Math.max(this.shake, 3); } }
     recargar() { if (this.rec <= 0 && this.ammo < 30 && !this.muerte && !this.pausa) { this.rec = 72; sonarRecarga("m4"); } }
@@ -1560,6 +1594,12 @@ class Carrera {
         return P[0][0];
     }
     crearObst() {
+        if (this.zona >= 2 && Math.random() < 0.09) {   // carretera partida (orden del Jefe): salto largo obligado
+            const gw = 160 + Math.random() * 80;
+            this.obst.push({ tipo: "hueco", x: this.camX + ANCHO + 80, w: gw, h: 42, hueco: 1, v: Math.random() });
+            this.proxObst = gw + (Math.max(60, 100 - this.zona * 2.2) + Math.random() * 40) * this.vel;
+            return;
+        }
         const z = this.zona, P = [["barrera", 3], ["auto", 3], ["barril", 2], ["barricada", 2], ["valla", 2], ["letrero", 2.2], ["semaforo", 1.3]];
         if (z >= 2) P.push(["alambre", 1.5], ["volcado", 1.2]);
         if (z >= 3) P.push(["contenedor", 1.5], ["fuego", 1.6]);
@@ -1643,11 +1683,32 @@ class Carrera {
             const xN = this.camX + ANCHO + 90, k = (this.jefeZ / 5 - 1) % 3, e = [() => new Diederzeit(xN, this.zona), () => new JefeMusculoso(xN, this.zona), () => new JefeRosa(xN, this.zona)][k]();
             this.ponerEnemigo(e, xN, true); this.jefe = e; this.jefeZ = 0; this.txt(tc("¡JEFE DE ZONA!", "ZONE BOSS!"), ANCHO / 2, 150, "#ff4d4d", 1.6);
         }
+        // ---- trepar a los techos (2 lugares: ciudad y autopista, orden del Jefe) ----
+        if (this.techoRuta && this.techoRuta.fase === "arriba" && this.camX > this.techoRuta.xFin - 212) {
+            this.techoRuta.fase = "bajada"; this.sold.suelo = false; this.sold.vy = 0; this.sold.buf = 0;
+            for (const o of [...this.obst]) if (o.x + o.w > this.techoRuta.xFin - 80 && o.x < this.techoRuta.xFin + 520) this.obst.splice(this.obst.indexOf(o), 1);   // despeja la calle para aterrizar
+            this.obst.push({ tipo: "bajada", x: this.techoRuta.xFin, w: 54, h: 140, v: Math.random(), trepa: 1 });
+        }
+        if ((this.bioma === 0 || this.bioma === 3) && this.techoHecha !== this.zona && !this.techoRuta && this.dist > (this.zona - 1) * ZONA_M + 120) {
+            this.techoHecha = this.zona;
+            const xS = this.camX + ANCHO + 80;
+            for (const o of [...this.obst]) if (o.x + o.w > xS - 60 && o.x < xS + 300) this.obst.splice(this.obst.indexOf(o), 1);   // nada de carros encima del andamio
+            this.obst.push({ tipo: "subida", x: xS, w: 54, h: 140, v: Math.random(), trepa: 1 });
+            this.proxObst = Math.max(this.proxObst, 300);
+        }
         // ---- soldado ----
         if (s.buf > 0) { s.buf--; if (s.suelo) { s.vy = -12.6; s.suelo = false; s.buf = 0; this.humo(5); } }
-        s.vy += !s.suelo && s.agachado ? 0.85 : 0.5; s.pie += s.vy;
-        if (s.pie >= SUELO_Y) { if (!s.suelo && s.vy > 8) this.humo(5); s.pie = SUELO_Y; s.vy = 0; s.suelo = true; }
-        if (s.suelo && this.t % 5 === 0) this.humo(1);
+        if (this.techoRuta && this.techoRuta.fase !== "arriba") {   // subiendo / bajando por el andamio
+            const R = this.techoRuta;
+            if (R.fase === "subida") { s.pie -= 3.4; if (s.pie <= TECHO_Y) { s.pie = TECHO_Y; s.vy = 0; s.suelo = true; R.fase = "arriba"; } }
+            else { s.pie += 4.2; s.vy = 0; if (s.pie >= SUELO_Y) { s.pie = SUELO_Y; s.vy = 0; s.suelo = true; this.techoRuta = null; this.enTecho = null; } }
+        } else {
+            s.vy += !s.suelo && s.agachado ? 0.85 : (this.saltoApretado && s.vy < 0 ? 0.3 : 0.5);   // apretado = salto LARGO, tocado = saltito (orden del Jefe)
+            s.pie += s.vy;
+            const pisoCr = this.techoRuta ? TECHO_Y : SUELO_Y;
+            if (s.pie >= pisoCr) { if (!s.suelo && s.vy > 8) this.humo(5); s.pie = pisoCr; s.vy = 0; s.suelo = true; }
+        }
+        if (s.suelo && !this.techoRuta && this.t % 5 === 0) this.humo(1);
         if (this.quema > 0) {
             this.quema--; if (Math.random() < 0.5) this.chispas(this.camX + 210 + (Math.random() - 0.5) * 14, s.pie - 10 - Math.random() * 30, Math.random() < 0.5 ? "#ff7a1a" : "#ffd84a", 1, 1.2);
             if (this.quema % 30 === 0) this.danar(3 + this.zona * 0.2, tc("TE HAS QUEMADO VIVO", "YOU BURNED ALIVE"), true);
@@ -1656,7 +1717,7 @@ class Carrera {
         // ---- generacion ----
         this.proxObst -= avanza; if (this.proxObst <= 0) this.crearObst();
         this.proxItem -= avanza;
-        if (this.proxItem <= 0) { this.proxItem = 800 + Math.random() * 700; this.items.push({ tipo: this.elegirItem(), x: this.camX + ANCHO + 60, y: SUELO_Y - 24 - (Math.random() < 0.4 ? 50 : 0), f: Math.random() * 6 }); }
+        if (this.proxItem <= 0) { this.proxItem = 800 + Math.random() * 700; this.items.push({ tipo: this.elegirItem(), x: this.camX + ANCHO + 60, y: (this.techoRuta && this.techoRuta.fase === "arriba" ? TECHO_Y : SUELO_Y) - 24 - (Math.random() < 0.4 ? 50 : 0), f: Math.random() * 6 }); }
         this.proxEnem -= dtw;
         if (this.proxEnem <= 0) {
             const xN = this.camX + ANCHO + 70;
@@ -1671,6 +1732,22 @@ class Carrera {
             if (ox > 250 || ox + o.w < 190) continue;
             if (s.dash > 0 && o.rompe) { this.romper(o, false); continue; }   // el dash arrolla vallas y barricadas
             const x0 = ox + 3, x1 = ox + o.w - 3, y0 = o.cuelga ? -10 : SUELO_Y - o.h + 2, y1 = o.cuelga ? BAJO_CR : SUELO_Y;
+            if (this.techoRuta && this.techoRuta.fase !== "arriba") continue;   // subiendo/bajando andamio: la calle no te estampa
+            if (this.techoRuta && o.cuelga) continue;   // en los techos los letreros cuelgan sobre la calle, no sobre ti
+            if (o.trepa) continue;   // los andamios no matan: son para trepar
+            if (o.hueco) {   // carretera partida: si tocas el piso dentro del hueco, te tragas
+                if (s.pie >= SUELO_Y - 4 && pl.x1 > ox + 6 && pl.x0 < ox + o.w - 6) { this.morir(tc("TE TRAG\u00d3 EL HUECO", "THE GAP SWALLOWED YOU")); return; }
+                continue;
+            }
+            if (o.techo) {   // el TECHO de los carros no mata: aterrizas y ruedas sobre el (orden del Jefe)
+                const t0 = SUELO_Y - o.h;
+                if (this.enTecho === o) {
+                    if (pl.x1 > x0 && pl.x0 < x1) { s.pie = t0; s.vy = 0; s.suelo = true; Object.assign(pl, this.caja()); continue; }
+                    this.enTecho = null;
+                } else if (s.vy >= 0 && pl.x1 > x0 && pl.x0 < x1 && pl.y1 >= t0 - 2 && pl.y1 <= t0 + 16) {
+                    s.pie = t0; s.vy = 0; s.suelo = true; this.enTecho = o; this.puff(this.camX + 210, t0); Object.assign(pl, this.caja()); continue;
+                }
+            }
             if (pl.x1 > x0 && pl.x0 < x1 && pl.y1 > y0 && pl.y0 < y1) {
                 if (o.dano) {
                     if (!o.golpeado && this.danar(o.dano, o.tipo === "fuego" ? tc("TE HAS QUEMADO VIVO", "YOU BURNED ALIVE") : tc("TE ENREDASTE EN EL ALAMBRE", "YOU GOT TANGLED IN THE WIRE"))) { o.golpeado = true; if (o.tipo === "fuego") this.quema = 120; }
@@ -1821,6 +1898,17 @@ class Carrera {
         // ---- mundo (coordenadas desplazadas por la camara) ----
         ctx.save(); ctx.translate(-this.camX, 0);
         for (const o of this.obst) if (o.x - this.camX < ANCHO + 60 && o.x + o.w - this.camX > -200) dibujarObstCr(ctx, o, t);
+        if (this.techoRuta) {   // la loza continua de los techos, solo mientras dura el tramo
+            const R = this.techoRuta, xA = R.x0, xB = R.xFin + 40, yT = TECHO_Y;
+            ctx.fillStyle = "#14171d"; ctx.fillRect(xA, yT, xB - xA, SUELO_Y - yT);
+            ctx.fillStyle = "rgba(255,205,90,0.13)";
+            for (let wx = xA + 20; wx < xB - 36; wx += 46) for (let wy = yT + 26; wy < SUELO_Y - 34; wy += 38) if (ruido(wx, wy) < 0.35) ctx.fillRect(wx, wy, 16, 20);
+            ctx.fillStyle = "#262b33"; ctx.fillRect(xA - 8, yT - 9, xB - xA + 16, 11);
+            ctx.fillStyle = "#323844"; ctx.fillRect(xA - 8, yT - 9, xB - xA + 16, 3);
+            for (let dx = xA + 130; dx < xB - 90; dx += 270) { ctx.fillStyle = "#1d2129"; ctx.fillRect(dx, yT - 36, 58, 28); ctx.fillStyle = "#262c36"; ctx.fillRect(dx + 6, yT - 42, 46, 8); }
+            ctx.strokeStyle = "#3a414c"; ctx.lineWidth = 3;
+            for (let dx = xA + 320; dx < xB - 140; dx += 350) { ctx.beginPath(); ctx.moveTo(dx, yT - 9); ctx.lineTo(dx, yT - 56); ctx.stroke(); ctx.fillStyle = "#c01818"; ctx.fillRect(dx - 2, yT - 62, 5, 5); }
+        }
         for (const it of this.items) if (it.x - this.camX < ANCHO + 40) itemCr(ctx, it, t);
         for (const g of this.gr) { ctx.fillStyle = "#2e7d32"; ctx.beginPath(); ctx.arc(g.x, g.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#111"; ctx.fillRect(g.x - 2, g.y - 11, 4, 5); if (Math.floor(t / 5) % 2 === 0) { ctx.fillStyle = "#f00"; ctx.beginPath(); ctx.arc(g.x, g.y - 12, 2, 0, Math.PI * 2); ctx.fill(); } }
         for (const m of this.enems) {
@@ -1854,7 +1942,7 @@ class Carrera {
         for (let i = 0; i < 3; i++) { const x = ((i * 640 + 300 - this.camX * 1.7) % 1920 + 1920) % 1920 - 120; ctx.fillRect(x, 0, 11, SUELO_Y + 20); if (i === 1) ctx.fillRect(x - 24, 70, 59, 5); }
         ctx.restore();
         // ---- encima de todo ----
-        const v = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 200, ANCHO / 2, ALTO / 2, 640); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.42)");
+        const v = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 200, ANCHO / 2, ALTO / 2, 640); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.24)");   // vineta mas suave: se ve donde pisas
         ctx.fillStyle = v; ctx.fillRect(0, 0, ANCHO, ALTO);
         if (this.bt > 0) { const g = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 100, ANCHO / 2, ALTO / 2, 420); g.addColorStop(0, "rgba(0,150,255,0.1)"); g.addColorStop(1, "rgba(0,0,0," + (0.7 * Math.min(1, this.bt / 20)).toFixed(2) + ")"); ctx.fillStyle = g; ctx.fillRect(0, 0, ANCHO, ALTO); }
         if (this.rojo > 0) { const g = ctx.createRadialGradient(ANCHO / 2, ALTO / 2, 200, ANCHO / 2, ALTO / 2, 560); g.addColorStop(0, "rgba(255,0,0,0)"); g.addColorStop(1, "rgba(255,0,0," + (this.rojo * 0.5).toFixed(2) + ")"); ctx.fillStyle = g; ctx.fillRect(0, 0, ANCHO, ALTO); }
@@ -1957,6 +2045,7 @@ const DEBUG = false;     // true = empiezas con todas las armas (para probar)
 const ANCHO = 1000;
 const ALTO = 450;
 const SUELO_Y = 430;     // la linea del suelo (run and gun: un solo suelo)
+const TECHO_Y = SUELO_Y - 140;   // altura de los techos caminables (trepar con W, orden del Jefe)
 const GRAVEDAD = 0.5;
 const FUERZA_SALTO = -12;
 
@@ -6949,7 +7038,7 @@ document.addEventListener("keydown", (e) => {
         if (c.pausa) { if (k === "escape" || k === "enter") c.pausa = false; else if (k === "m") irAlMenu(); return; }
         if (c.muerte) { if (c.tM > 30 && (k === "r" || k === " " || k === "enter")) iniciarCarrera(); else if (k === "escape" || k === "m") irAlMenu(); return; }
         if (k === "escape" || k === "p") { c.pausa = true; return; }
-        if (k === CFG.teclas.saltar || k === "w" || k === "arrowup" || k === " ") { if (!e.repeat) c.saltar(); }
+        if (k === CFG.teclas.saltar || k === "w" || k === "arrowup" || k === " ") { c.saltoApretado = true; if (!e.repeat && !c.intentarTrepar()) c.saltar(); }   // junto al andamio W = TREPAR; en el aire apretado = salto largo
         if (k === CFG.teclas.abajo || k === "s" || k === "arrowdown") c.agachar(true);
         if (k === CFG.teclas.dash) c.dash();
         if (!e.repeat) { if (k === CFG.teclas.recargar) c.recargar(); if (k === CFG.teclas.bullet) c.bulletTime(); if (k === CFG.teclas.granada) c.granada(); }
@@ -6998,7 +7087,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("keyup", (e) => {
     const k = e.key.toLowerCase();
-    if (carrera) { if (k === CFG.teclas.abajo || k === "s" || k === "arrowdown") carrera.sold.agachado = false; return; }   // PASO 5
+    if (carrera) { if (k === CFG.teclas.abajo || k === "s" || k === "arrowdown") carrera.sold.agachado = false; if (k === CFG.teclas.saltar || k === "w" || k === "arrowup" || k === " ") carrera.soltarSalto(); return; }   // PASO 5 + soltar = saltito corto
     if (k === "arrowleft" || k === CFG.teclas.izq) jugador.entrada.izquierda = false;
     if (k === "arrowright" || k === CFG.teclas.der) jugador.entrada.derecha = false;
     if (k === "arrowdown" || k === CFG.teclas.abajo) jugador.entrada.abajo = false;
@@ -7139,7 +7228,7 @@ function toqueEmpieza(e) {
         if (b) {
             toques.set(t.identifier, { tipo: "btn", b });
             if (b.hold) { if (carrera) carrera.agachar(true); else jugador.entrada.abajo = true; }
-            else b.accion();
+            else { if (b.id === "salto" && carrera) carrera.saltoApretado = true; b.accion(); }
             continue;
         }
         if (dev.abierto && dev.tocar(mx, my)) { toques.set(t.identifier, { tipo: "dev" }); continue; }
@@ -7174,7 +7263,7 @@ function toqueTermina(e) {
         if (!q) continue;
         toques.delete(t.identifier);
         if (q.tipo === "cine") { teclaArriba = false; continue; }   // PASO 16: soltar = dejar de trepar
-        if (q.tipo === "btn") { if (q.b.hold) { if (carrera) carrera.sold.agachado = false; else jugador.entrada.abajo = false; } continue; }
+        if (q.tipo === "btn") { if (q.b.hold) { if (carrera) carrera.sold.agachado = false; else jugador.entrada.abajo = false; } if (q.b.id === "salto" && carrera) carrera.soltarSalto(); continue; }
         if (q.tipo === "joy") { joySoltar(); continue; }
         if (q.tipo === "mira") { if (q.clic) { if (carrera && q.t0 && !q.salto && performance.now() - q.t0 < 220) carrera.saltar();   // PASO 15: tap corto = hop (dispara Y salta, como el ZT)
             clicTactil(jugador.mira.x, jugador.mira.y, false); } else mousePresionado = false; }
@@ -7512,7 +7601,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.14 EXPLOSIVOS v16", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.15 ZONA INFINITO v17", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
