@@ -5880,8 +5880,8 @@ function explosionarCatalogo(e, w) {
             z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
         }
     }
-    if (esFuego) fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0 });
-    if (esHumo) zonasHumo.push({ x: e.x, ancho: 10, t: 300 });    // nube gris que frena 5 s
+    if (esFuego) fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now() });
+    if (esHumo) zonasHumo.push({ x: e.x, ancho: 10, t: 300, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now() });    // nube gris que frena 5 s
 }
 function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
     if (explosivosCat.length) return lanzarExplosivoCatalogo(0);
@@ -5895,7 +5895,7 @@ function lanzarGranada() {                                   // E: si tienes mol
 }
 function encender(x) {                                       // la botella se rompe: nace un charco de fuego de 4 segundos
     x = Math.max(30, Math.min(ANCHO - 30, x));
-    fuegos.push({ x, ancho: 10, t: 240, tick: 0 });
+    fuegos.push({ x, ancho: 10, t: 240, tick: 0, sp: EXPLO_SPRITES["Molotov"] && EXPLO_SPRITES["Molotov"].explosion, t0: performance.now() });
     efectos.sacudir(0.8); efectos.luz(x, SUELO_Y - 20, 200, "255,140,50", 0.08);
     efectos.particula(x, SUELO_Y - 10, "#9fd8ff", 8); efectos.particula(x, SUELO_Y - 10, "#ff7a1a", 14);
 }
@@ -7478,7 +7478,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.12 EXPLOSIVOS v14", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.13 EXPLOSIVOS v15 — sprites de Claude completos", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -7564,6 +7564,16 @@ function dibujar() {
     for (const d of drops) d.dibujar(ctx, ahora, !jugador.agachado && d.toca(jugador), oleada > 20);
     for (const zh of zonasHumo) {                                // nube de humo gris del M18
         const a = Math.min(1, zh.t / 60) * Math.min(1, zh.ancho / 100);
+        if (zh.sp && exploListo(zh.sp)) {                        // la nube ES el sprite de Claude (bucle), crece y se disipa
+            const total3 = zh.sp.delays.reduce((x2, y2) => x2 + y2, 0);
+            const k3 = exploFrame(zh.sp, (ahora - (zh.t0 || ahora)) % total3);
+            const esc3 = (zh.sp.escala || 1) * Math.min(1, zh.ancho / 220 + 0.15);
+            const fh3 = zh.sp.h / zh.sp.delays.length;
+            ctx.save(); ctx.globalAlpha = a; ctx.translate(zh.x, SUELO_Y - 44); ctx.scale(esc3, esc3);
+            ctx.drawImage(zh.sp.img, 0, k3 * fh3, zh.sp.w, fh3, -zh.sp.ancla[0], -zh.sp.ancla[1], zh.sp.w, fh3);
+            ctx.restore();
+            continue;
+        }
         for (let k = 0; k < 6; k++) {
             const ox = Math.sin(k * 2.1 + zh.x * 0.05 + ahora * 0.0012) * zh.ancho * 0.32, oy = -14 - (k % 3) * 15;
             const g2 = ctx.createRadialGradient(zh.x + ox, SUELO_Y - 26 + oy, 2, zh.x + ox, SUELO_Y - 26 + oy, 34);
@@ -7573,6 +7583,16 @@ function dibujar() {
     }
     for (const fu of fuegos) {                                   // charcos de fuego de las molotovs
         const w = fu.ancho, a = Math.min(1, fu.t / 30);
+        if (fu.sp && exploListo(fu.sp)) {                        // el charco ES el sprite de Claude (bucle de 12 frames), crece y se apaga
+            const total2 = fu.sp.delays.reduce((x2, y2) => x2 + y2, 0);
+            const k2 = exploFrame(fu.sp, (ahora - (fu.t0 || ahora)) % total2);
+            const esc2 = (fu.sp.escala || 1) * (0.45 + 0.55 * Math.min(1, fu.ancho / 90));
+            const fh2 = fu.sp.h / fu.sp.delays.length;
+            ctx.save(); ctx.globalAlpha = a; ctx.translate(fu.x, SUELO_Y - 26); ctx.scale(esc2, esc2);
+            ctx.drawImage(fu.sp.img, 0, k2 * fh2, fu.sp.w, fh2, -fu.sp.ancla[0], -fu.sp.ancla[1], fu.sp.w, fh2);
+            ctx.restore();
+            continue;
+        }
         ctx.save(); ctx.globalCompositeOperation = "lighter";
         const gl = ctx.createRadialGradient(fu.x, SUELO_Y - 14, 2, fu.x, SUELO_Y - 14, w * 1.1 + 20); gl.addColorStop(0, "rgba(255,140,40," + 0.5 * a + ")"); gl.addColorStop(1, "rgba(255,90,0,0)");
         ctx.fillStyle = gl; ctx.fillRect(fu.x - w * 1.2 - 20, SUELO_Y - w - 30, w * 2.4 + 40, w + 40); ctx.restore();
@@ -8142,8 +8162,11 @@ ESTILOS.fuego = { grosor: 9, colores: ["#fff2a0", "#ff7a1a", "rgba(255,60,0,0)"]
         ctx.translate(8, 0);
         const extra = {};
         const __lanW = lanzadorEquipado >= 0 && explosivosCat[lanzadorEquipado] !== undefined ? EXPLO_SPRITES[EXPLO_CAT[explosivosCat[lanzadorEquipado]][0]] : null;
-        const __lanH = __lanW && __lanW.mano_estatico;
-        if (__lanH && exploListo(__lanH)) ctx.drawImage(__lanH.img, 0, 0, __lanH.w, __lanH.h, -__lanH.ancla[0], -__lanH.ancla[1], __lanH.w, __lanH.h);   // lanzador equipado en la mano
+        const __lan = __lanW && hojaLanzador(__lanW, performance.now());
+        if (__lan && exploListo(__lan.h)) {                      // lanzador equipado: fogonazo y recarga animados con las tiras de Claude
+            if (__lan.h.delays) { const __fh = __lan.h.h / __lan.h.delays.length; ctx.drawImage(__lan.h.img, 0, __lan.k * __fh, __lan.h.w, __fh, -__lan.h.ancla[0], -__lan.h.ancla[1], __lan.h.w, __fh); }
+            else ctx.drawImage(__lan.h.img, 0, 0, __lan.h.w, __lan.h.h, -__lan.h.ancla[0], -__lan.h.ancla[1], __lan.h.w, __lan.h.h);
+        }
         else if (!dibujarArmaSprite(ctx, ARMAS[this.arma].nombre, this, performance.now(), -1, 6, extra)) siluetaArma(arte);
         ctx.fillStyle = "#f1c27d";
         if (extra.frente) { ctx.beginPath(); ctx.arc(-1 + extra.frente[0], 6 + extra.frente[1], 4, 0, Math.PI * 2); ctx.fill(); }   // mano de apoyo
@@ -8225,7 +8248,7 @@ function dispararLanzador() {
     if (jugador.congelado > 0 || SK.sinG || SK.caballero) return;
     if (jugador.granadas <= 0) return;
     const ahora = performance.now();
-    if (ahora - (jugador.ultimoLanzador || 0) < (w[5] === "cohete" ? 1000 : 700)) return;   // cadencia del lanzador
+    if (ahora - (jugador.ultimoLanzador || 0) < 1300) return;   // ciclo de Claude: fogonazo 300 ms + recarga 1000 ms (tiro a tiro, como lanzador de verdad)
     jugador.ultimoLanzador = ahora;
     jugador.granadas--;
     const mx = jugador.centroX + Math.cos(jugador.angulo) * 40, my = jugador.centroY + Math.sin(jugador.angulo) * 40 - 6;
@@ -8233,6 +8256,12 @@ function dispararLanzador() {
     else explosivosLanzados.push({ id, x: mx, y: my, vx: Math.cos(jugador.angulo) * 13, vy: Math.sin(jugador.angulo) * 13 - 4, t: 240, rot: 0 });
     sonarDisparo("escopeta");                                     // el "pum" mas grave que hay
     efectos.luz(mx, my, 170, "255,205,120", 0.22); efectos.particula(mx, my, "#ffcc80", 5); efectos.humo(mx, my);
+}
+function hojaLanzador(spr, ahora) {                               // ciclo completo de Claude: reposo -> fogonazo -> recarga
+    const dt = ahora - (jugador.ultimoLanzador || -1e9);
+    if (dt < 300 && spr.mano_disparo) return { h: spr.mano_disparo, k: exploFrame(spr.mano_disparo, dt) };
+    if (dt < 1300 && spr.mano_recarga) return { h: spr.mano_recarga, k: exploFrame(spr.mano_recarga, dt - 300) };
+    return { h: spr.mano_estatico, k: 0 };
 }
 const __dispBase = jugador.disparar.bind(jugador);
 jugador.disparar = function () { if (lanzadorEquipado >= 0) dispararLanzador(); else __dispBase(); };
