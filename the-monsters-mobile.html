@@ -5849,15 +5849,16 @@ function lanzarExplosivoCatalogo(indice) {
 }
 function explosionarCatalogo(e, w) {
     const spr = EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion;
-    if (exploListo(spr)) explosionesSprite.push({ sp: spr, x: e.x, y: Math.min(e.y, SUELO_Y - 30), t0: performance.now(), escala: spr.escala });
+    const esFuego = w[4] === "Charco de fuego 4 s" || w[4] === "Fuego intenso 6 s";   // molotov/AN-M14: el charco ES el fuego — sin bola de fuego encima ni BOOM de bomba
+    if (!esFuego && exploListo(spr)) explosionesSprite.push({ sp: spr, x: e.x, y: Math.min(e.y, SUELO_Y - 30), t0: performance.now(), escala: spr.escala });
     const radio = (w[2] || 120) / 2, dano = w[3] || 0;
-    sonarExplosion(); efectos.sacudir(2); efectos.luz(e.x, e.y, radio * 2, "255,140,60", 0.06); efectos.particula(e.x, e.y, w[6], 24);
+    (esFuego ? sonarMolotov : sonarExplosion)(); efectos.sacudir(2); efectos.luz(e.x, e.y, radio * 2, "255,140,60", 0.06); efectos.particula(e.x, e.y, w[6], 24);
     for (const z of [...enemigos]) {
         if (Math.hypot(z.cx - e.x, z.y + z.alto / 2 - e.y) < radio * (SK.radio ?? 1) && dano > 0) {
             z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
         }
     }
-    if (w[4] === "Charco de fuego 4 s" || w[4] === "Fuego intenso 6 s") fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0 });
+    if (esFuego) fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0 });
 }
 function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
     if (explosivosCat.length) return lanzarExplosivoCatalogo(0);
@@ -7319,9 +7320,8 @@ function actualizar() {
         const m = molotovs[i]; m.x += m.vx * f; m.y += m.vy * f; m.vy += 0.5 * f; m.rot += 0.3 * f;
         const choca = enemigos.some((z) => m.x > z.x && m.x < z.x + z.ancho && m.y > z.y && m.y < z.y + z.alto);
         if (m.y >= SUELO_Y - 8 || choca || m.x < -30 || m.x > ANCHO + 30) { sonarMolotov(); encender(m.x);
-            const spm = EXPLO_SPRITES["Molotov"], sr = spm && spm.romperse, se = spm && spm.explosion;
+            const spm = EXPLO_SPRITES["Molotov"], sr = spm && spm.romperse;   // solo romperse: el charco de encender() ya es el fuego (la bola de explosion hacia DOBLE charco)
             if (exploListo(sr)) explosionesSprite.push({ sp: sr, x: m.x, y: Math.min(m.y, SUELO_Y - 8), t0: performance.now(), escala: spm.vuelo.escala, suelo: 1 });
-            if (exploListo(se)) explosionesSprite.push({ sp: se, x: m.x, y: Math.min(m.y, SUELO_Y - 30), t0: performance.now() + 310, escala: se.escala });
             molotovs.splice(i, 1); }
     }
     for (let i = fuegos.length - 1; i >= 0; i--) {               // charcos de fuego: crecen, queman 4 s y se apagan
@@ -7446,7 +7446,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.10 EXPLOSIVOS SPRITES v12", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.11 EXPLOSIVOS v13", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
