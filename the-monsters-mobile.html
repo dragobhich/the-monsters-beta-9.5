@@ -5886,8 +5886,11 @@ function explosionarCatalogo(e, w) {
             z.hp -= dano * (SK.expl ?? 1); efectos.texto(z.cx, z.y, String(dano), w[6]); if (z.hp <= 0) matar(z);
         }
     }
-    if (esFuego) fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now() });
-    if (esHumo) zonasHumo.push({ x: e.x, ancho: 10, t: 300, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now() });    // nube gris que frena 5 s
+    if (esFuego) {   // [frame mas lleno, fondo del contenido bajo el centro] medidos píxel a píxel en el PNG de Claude
+        const __fc = { "Molotov": [7, 19], "Incendiaria AN-M14": [8, 47] }[w[0]] || [7, 40];
+        fuegos.push({ x: e.x, ancho: 10, t: w[4] === "Fuego intenso 6 s" ? 360 : 240, tick: 0, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now(), lleno: __fc[0], piso: __fc[1] });
+    }
+    if (esHumo) zonasHumo.push({ x: e.x, ancho: 10, t: 300, sp: EXPLO_SPRITES[w[0]] && EXPLO_SPRITES[w[0]].explosion, t0: performance.now(), lleno: 8, piso: 42 });    // nube gris que frena 5 s
 }
 function lanzarGranada() {                                   // E: si tienes molotovs lanza una molotov; si no, una granada
     if (explosivosCat.length) return lanzarExplosivoCatalogo(0);
@@ -5901,7 +5904,7 @@ function lanzarGranada() {                                   // E: si tienes mol
 }
 function encender(x) {                                       // la botella se rompe: nace un charco de fuego de 4 segundos
     x = Math.max(30, Math.min(ANCHO - 30, x));
-    fuegos.push({ x, ancho: 10, t: 240, tick: 0, sp: EXPLO_SPRITES["Molotov"] && EXPLO_SPRITES["Molotov"].explosion, t0: performance.now() });
+    fuegos.push({ x, ancho: 10, t: 240, tick: 0, sp: EXPLO_SPRITES["Molotov"] && EXPLO_SPRITES["Molotov"].explosion, t0: performance.now(), lleno: 7, piso: 19 });
     efectos.sacudir(0.8); efectos.luz(x, SUELO_Y - 20, 200, "255,140,50", 0.08);
     efectos.particula(x, SUELO_Y - 10, "#9fd8ff", 8); efectos.particula(x, SUELO_Y - 10, "#ff7a1a", 14);
 }
@@ -7484,7 +7487,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.13 EXPLOSIVOS v15 — sprites de Claude completos", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.14 EXPLOSIVOS v16", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
@@ -7570,12 +7573,13 @@ function dibujar() {
     for (const d of drops) d.dibujar(ctx, ahora, !jugador.agachado && d.toca(jugador), oleada > 20);
     for (const zh of zonasHumo) {                                // nube de humo gris del M18
         const a = Math.min(1, zh.t / 60) * Math.min(1, zh.ancho / 100);
-        if (zh.sp && exploListo(zh.sp)) {                        // la nube ES el sprite de Claude (bucle), crece y se disipa
-            const total3 = zh.sp.delays.reduce((x2, y2) => x2 + y2, 0);
-            const k3 = exploFrame(zh.sp, (ahora - (zh.t0 || ahora)) % total3);
+        if (zh.sp && exploListo(zh.sp)) {                        // la nube ES el sprite de Claude: crece UNA vez y queda (sin reiniciar), apoyada en el piso
+            let k3 = exploFrame(zh.sp, ahora - (zh.t0 || ahora));
+            if (k3 >= zh.lleno) k3 = zh.lleno - (Math.floor(ahora / 160) % 2);
+            if (k3 < 0) k3 = zh.lleno;
             const esc3 = (zh.sp.escala || 1) * Math.min(1, zh.ancho / 220 + 0.15);
             const fh3 = zh.sp.h / zh.sp.delays.length;
-            ctx.save(); ctx.globalAlpha = a; ctx.translate(zh.x, SUELO_Y - 44); ctx.scale(esc3, esc3);
+            ctx.save(); ctx.globalAlpha = a; ctx.translate(zh.x, SUELO_Y - 8 - zh.piso * esc3); ctx.scale(esc3, esc3);
             ctx.drawImage(zh.sp.img, 0, k3 * fh3, zh.sp.w, fh3, -zh.sp.ancla[0], -zh.sp.ancla[1], zh.sp.w, fh3);
             ctx.restore();
             continue;
@@ -7589,12 +7593,13 @@ function dibujar() {
     }
     for (const fu of fuegos) {                                   // charcos de fuego de las molotovs
         const w = fu.ancho, a = Math.min(1, fu.t / 30);
-        if (fu.sp && exploListo(fu.sp)) {                        // el charco ES el sprite de Claude (bucle de 12 frames), crece y se apaga
-            const total2 = fu.sp.delays.reduce((x2, y2) => x2 + y2, 0);
-            const k2 = exploFrame(fu.sp, (ahora - (fu.t0 || ahora)) % total2);
+        if (fu.sp && exploListo(fu.sp)) {                        // el charco ES el sprite de Claude: crece UNA vez y queda ardiendo (sin reiniciar), anclado al piso
+            let k2 = exploFrame(fu.sp, ahora - (fu.t0 || ahora));
+            if (k2 >= fu.lleno) k2 = fu.lleno - (Math.floor(ahora / 130) % 2);   // parpadeo entre los frames llenos, JAMAS el frame vacio
+            if (k2 < 0) k2 = fu.lleno;
             const esc2 = (fu.sp.escala || 1) * (0.45 + 0.55 * Math.min(1, fu.ancho / 90));
             const fh2 = fu.sp.h / fu.sp.delays.length;
-            ctx.save(); ctx.globalAlpha = a; ctx.translate(fu.x, SUELO_Y - 26); ctx.scale(esc2, esc2);
+            ctx.save(); ctx.globalAlpha = a; ctx.translate(fu.x, SUELO_Y - fu.piso * esc2); ctx.scale(esc2, esc2);   // el fondo real del contenido toca el piso
             ctx.drawImage(fu.sp.img, 0, k2 * fh2, fu.sp.w, fh2, -fu.sp.ancla[0], -fu.sp.ancla[1], fu.sp.w, fh2);
             ctx.restore();
             continue;
