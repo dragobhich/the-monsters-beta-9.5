@@ -2069,11 +2069,11 @@ const ARMAS = {
     pistola:  { nombre: "PISTOLA",     tecla: 3, color: "#ffffff", municion: "pistola",
                 dano: 20,     cadencia: 150, velocidad: 20, balas: 1, dispersion: 0,    tipoBala: "bala",     fogonazo: 30 },
     "9mm":    { nombre: "PISTOLA 9MM", tecla: 3, color: "#b0bec5", municion: "pistola",
-                dano: 30,     cadencia: 150, velocidad: 20, balas: 1, dispersion: 0,    tipoBala: "bala",     fogonazo: 30 },
+                dano: 30,     cadencia: 150, velocidad: 20, balas: 1, dispersion: 0,    tipoBala: "bala",     fogonazo: 30, arte: [22, "a", 0, ""] },
     escopeta: { nombre: "ESCOPETA",    tecla: 2, color: "#d32f2f", municion: "escopeta",
-                dano: 50 / 3, cadencia: 400, velocidad: 25, balas: 3, dispersion: 0.15, tipoBala: "perdigon", fogonazo: 45 },
+                dano: 50 / 3, cadencia: 400, velocidad: 25, balas: 3, dispersion: 0.15, tipoBala: "perdigon", fogonazo: 45, arte: [50, "n", "w", "", "w"] },
     m4:       { nombre: "M4",          tecla: 1, color: "#00e5ff", municion: "m4",
-                dano: 10,     cadencia: 100, velocidad: 28, balas: 1, dispersion: 0,    tipoBala: "m4bala",   fogonazo: 50 },
+                dano: 10,     cadencia: 100, velocidad: 28, balas: 1, dispersion: 0,    tipoBala: "m4bala",   fogonazo: 50, arte: [50, "n", "p", "r", "w"] },
 };
 
 // Reglas de cada tipo de municion
@@ -7601,7 +7601,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.16 ARMAS BASE v18", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.17 ARMAS BASE v19", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
