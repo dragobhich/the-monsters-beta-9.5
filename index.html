@@ -5447,7 +5447,12 @@ function recoger(d, j, ef) {
     if (d.tipo === "cargador") { if (j.cargadores >= 9) return false; j.cargadores++; return true; }
     if (d.tipo === "escopeta") { if (j.tieneEscopeta) return false; j.darArma("escopeta"); sonarRecarga("escopeta"); return true; }
     if (d.tipo === "m4") { if (j.tieneM4) return false; j.darArma("m4"); return true; }
-    if (d.tipo === "municion_escopeta") { if (!j.tieneEscopeta) return false; j.municion.escopeta = MUNICION.escopeta.cargador; sonarRecarga("escopeta"); return true; }      // clack-clack al rellenar cartuchos
+    if (d.tipo === "municion_escopeta") {   // los cartuchos NO se rellenan al instante: arrancan la recarga si la escopeta esta baja (0 o 5 o menos)
+        if (!j.tieneEscopeta || j.recargando) return false;
+        if (j.municion.escopeta > 5) return false;                        // con 6-10 balas el pickup se queda en el piso
+        j.recargando = true; j.armaRecargando = "escopeta"; j.inicioRecarga = performance.now();
+        sonarRecarga("escopeta"); return true;                            // clack-clack; a los 1000 ms el jugador termina y queda en 10
+    }
     return false;
 }
 
@@ -7570,7 +7575,7 @@ function dibujarMenu() {
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd700"; ctx.font = "bold 13px Arial"; ctx.fillText("v1.5", 14, 22);
     ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "bold 10px Arial";
-    ctx.fillText("Build: 1.0.39.17 ARMAS BASE v19", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
+    ctx.fillText("Build: 1.0.39.18 ESCOPETA RECARGA v20", 14, 36);   // si no lees 1.0.10.0 aqui, Ctrl+F5
     ctx.textAlign = "center";
     dibujarMira(ctx, jugador);                                   // la mira vive sobre el menu (el hover la necesita)
 }
